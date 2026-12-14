@@ -1,0 +1,59 @@
+{
+  "case_id": "case",
+  "status": "failed",
+  "failed_stage": "import",
+  "error": {
+    "code": "E_TABLE_MISSING",
+    "stage": "import",
+    "message": "FileNotFoundError: table not found: does_not_exist.csv"
+  },
+  "stages": {
+    "import": "failed",
+    "clean": "skipped_failed_upstream",
+    "stats": "skipped_failed_upstream",
+    "figure": "skipped_failed_upstream",
+    "report": "skipped_failed_upstream"
+  },
+  "completed": [],
+  "skipped": [
+    "clean",
+    "stats",
+    "figure",
+    "report"
+  ],
+  "failures": {
+    "import": "FileNotFoundError: table not found: does_not_exist.csv"
+  },
+  "checkpoints": {
+    "verdict": "not_run",
+    "passed": null,
+    "total": null,
+    "failed": []
+  },
+  "artifacts": {},
+  "budget": {
+    "wall_seconds": 0.01,
+    "stage_runs": 1,
+    "model_requests": 0,
+    "hard_limits": {
+      "requests": 64,
+      "seconds": 900,
+      "tokens": 16384
+    },
+    "note": "the chain itself makes no model calls; model decisions are listed in work/decisions.json and can be overridden through case.json#overrides"
+  },
+  "elapsed_seconds": 0.01,
+  "reproduce": "python pipeline.py --table does_not_exist.csv --out _t\\sample_bad",
+  "rules": [
+    "cleaning",
+    "report",
+    "schema",
+    "stats"
+  ],
+  "artifacts_present": [],
+  "recover": [
+    "读 result.json#error.code=E_TABLE_MISSING，按 references/agent-contract.md 对应分支决定重试方式",
+    "若是字段识别错误，在 case.json#overrides 里显式指定 outcome/group 后重跑",
+    "若是样本不足，接受 insufficient 结论；不要重跑期待不同结果"
+  ]
+}

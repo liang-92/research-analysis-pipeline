@@ -1,0 +1,98 @@
+{
+  "verdict": "pass",
+  "input": {
+    "levels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "posthoc": [
+      {
+        "a": "A",
+        "b": "B",
+        "method": "mann_whitney_u",
+        "p": 0.4,
+        "p_adj": 0.4,
+        "significant": false
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "method": "mann_whitney_u",
+        "p": 0.35,
+        "p_adj": 0.35,
+        "significant": false
+      },
+      {
+        "a": "A",
+        "b": "C",
+        "method": "mann_whitney_u",
+        "p": 0.004,
+        "p_adj": 0.012,
+        "significant": true
+      }
+    ]
+  },
+  "checks": {
+    "detects_non_transitive": true,
+    "approx_flagged": true,
+    "approx_letters_valid": [
+      "b"
+    ],
+    "refuse_withholds_letters": true,
+    "pairwise_withholds_letters": true,
+    "naive_would_be_wrong": true
+  },
+  "approximate": {
+    "letters": {
+      "A": "a",
+      "B": "ab",
+      "C": "b"
+    },
+    "approximate": true,
+    "strategy": "approximate",
+    "non_transitive": [
+      {
+        "a": "A",
+        "b": "B",
+        "c": "C",
+        "says": "A≈B, B≈C, but A≠C"
+      }
+    ],
+    "note": "字母为近似解"
+  },
+  "refuse": {
+    "letters": {},
+    "approximate": false,
+    "strategy": "refuse",
+    "non_transitive": [
+      {
+        "a": "A",
+        "b": "B",
+        "c": "C",
+        "says": "A≈B, B≈C, but A≠C"
+      }
+    ],
+    "note": "存在非传递比较，已改为逐对标注"
+  },
+  "pairwise": {
+    "letters": {},
+    "approximate": false,
+    "strategy": "pairwise",
+    "non_transitive": [
+      {
+        "a": "A",
+        "b": "B",
+        "c": "C",
+        "says": "A≈B, B≈C, but A≠C"
+      }
+    ],
+    "note": "逐对标注"
+  },
+  "naive_control_relative": {
+    "A": "a",
+    "B": "b",
+    "C": "c"
+  },
+  "note": "非传递来自 A≈B、B≈C、A≠C；近似解让 A 与 C 无共同字母，同时保留 A≈B、B≈C 的共享字母"
+}

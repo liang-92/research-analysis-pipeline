@@ -1,0 +1,62 @@
+# Report template. Placeholders are filled only from stats.json; s5_report refuses
+# to render a number that is not in the stats document or the whitelist below.
+sections:
+  - id: question
+    title: "分析问题"
+    body: |
+      {{question_sentence}}
+  - id: data
+    title: "数据与清洗"
+    body: |
+      原始 {{rows_read}} 行，清洗后 {{rows_used}} 行；删除重复 {{duplicates_removed}} 行，
+      因结局缺失删除 {{missing_outcome_dropped}} 行，标记异常值 {{outliers_flagged}} 个
+      （规则：{{outlier_rule}}，异常值只标记不删除）。
+      清洗顺序：{{cleaning_order}}。
+  - id: method
+    title: "统计方法"
+    body: |
+      各组正态性用 {{normality_test}}（α={{alpha}}）检验：{{normality_summary}}。
+      方差齐性用 {{variance_test}}：{{variance_summary}}。
+      {{method_conclusion}}
+  - id: result
+    title: "结果"
+    body: |
+      {{descriptive_table}}
+      {{test_sentence}}
+  - id: figure
+    title: "图"
+    body: |
+      ![figure]({{figure_path}})
+      图注：{{figure_caption}}
+  - id: limits
+    title: "不确定性与限制"
+    body: |
+      {{uncertainty_list}}
+
+# Numbers allowed in the prose without being in stats.json. Everything else must
+# come from a placeholder, which forces the text and the table to share a source.
+number_whitelist:
+  - '0.95'
+  - '95'
+  - '0.05'
+  - '1.5'
+  - '3.5'
+
+# Sentence templates are also placeholders so wording cannot drift from numbers.
+test_sentence:
+  student_t: "独立样本 t 检验（方差齐）：t({{df}})={{stat}}，p={{p}}，效应量 d={{effect}}。"
+  welch_t: "Welch t 检验：t({{df}})={{stat}}，p={{p}}，效应量 d={{effect}}。"
+  mann_whitney_u: "Mann-Whitney U 检验：U={{stat}}，p={{p}}，秩二列相关 r={{effect}}。"
+  one_way_anova: "单因素方差分析：F({{df1}},{{df2}})={{stat}}，p={{p}}，η²={{effect}}；事后两两比较见附注。"
+  kruskal_wallis: "Kruskal-Wallis 检验：H({{df}})={{stat}}，p={{p}}，ε²={{effect}}；事后两两比较见附注。"
+  insufficient: "样本量不满足检验条件（每组至少 {{min_group_n}}、总计至少 {{min_total_n}}），未做组间检验，只报描述统计与图；不得据此下组间差异结论。"
+  none: "未做组间检验，只报描述统计与图。"
+
+figure_caption: >-
+  各水平 `{{outcome_field}}` 的 {{centre}} 与{{spread}}，误差线覆盖 {{spread}}；
+  只要有一组不满足正态性，全图统一改用中位数与四分位距以保证可比；
+  两组共享任一字母表示经 {{correction}} 校正后差异不显著（α={{alpha}}），无共同字母表示差异显著；每组 n 见图下方。
+
+figure_caption_untested: >-
+  各水平 `{{outcome_field}}` 的 {{centre}} 与{{spread}}，误差线覆盖 {{spread}}；
+  本案例样本量不足，未做组间检验，因此图上不标注显著性字母，也不得据此判断组间差异；每组 n 见图下方。

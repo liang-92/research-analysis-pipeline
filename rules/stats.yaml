@@ -1,0 +1,83 @@
+# Test selection is a table, not a judgement call. Keys are structure
+# descriptors from s3_stats.build_structure(); first match wins.
+tests:
+  - id: single_group
+    when: {n_groups: "<=1"}
+    test: none
+    report: "one group only; descriptive statistics, no between-group test"
+
+  - id: two_groups_normal_equalvar
+    when: {n_groups: "==2", all_normal: true, variance_equal: true}
+    test: student_t
+    effect: cohens_d
+
+  - id: two_groups_normal
+    when: {n_groups: "==2", all_normal: true}
+    test: welch_t
+    effect: cohens_d
+
+  - id: two_groups_nonnormal
+    when: {n_groups: "==2"}
+    test: mann_whitney_u
+    effect: rank_biserial
+
+  - id: many_groups_normal
+    when: {all_normal: true, variance_equal: true}
+    test: one_way_anova
+    effect: eta_squared
+    posthoc: pairwise_welch_bh
+
+  - id: many_groups_nonnormal
+    when: {}
+    test: kruskal_wallis
+    effect: epsilon_squared
+    posthoc: pairwise_mannwhitney_bh
+
+assumptions:
+  normality:
+    test: shapiro
+    alpha: 0.05
+    min_n: 3
+    on_small_n: nonparametric
+  variance:
+    test: levene
+    alpha: 0.05
+    min_groups: 2
+
+multiplicity:
+  correction: benjamini_hochberg
+  apply_to: posthoc_and_pairwise
+  max_comparisons: 20
+
+intervals:
+  level: 0.95
+
+descriptive:
+  centre_normal: mean
+  centre_nonnormal: median
+  spread_normal: sd
+  spread_nonnormal: iqr
+  always_report: [n, missing, min, max]
+
+min_group_n: 3
+# Below this a test is reported as "insufficient data" instead of a p-value.
+min_total_n: 6
+
+determinism:
+  float_digits: 6
+  seed: 20261214
+
+# Tests a caller may pin through case.json#overrides.test. The effect size is
+# carried along so a pinned test still reports one; the report states the pin.
+forceable_tests:
+  student_t: cohens_d
+  welch_t: cohens_d
+  mann_whitney_u: rank_biserial
+
+# Compact letter display settings. strategy governs what happens when the
+# "not significantly different" relation is non-transitive
+# (A≈B, B≈C, but A≠C), where no consistent single-letter labelling exists.
+figure_letters:
+  strategy: approximate        # approximate | refuse | pairwise
+  approximate_note: "字母为近似解：存在非传递的三对比较，共享字母不保证两两都不显著"
+  refuse_note: "存在非传递比较，无法给出一致的字母标注，已改为逐对标注"

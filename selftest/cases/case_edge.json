@@ -1,0 +1,7 @@
+{
+  "case_id": "edge",
+  "tables": [
+    "edge_wide.csv"
+  ],
+  "notes": "chinese headers, 5 groups, duplicates, outliers, empty and constant columns"
+}

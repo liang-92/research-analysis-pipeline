@@ -1,0 +1,7 @@
+{
+  "case_id": "fault",
+  "tables": [
+    "fault_small.csv"
+  ],
+  "notes": "one group below the minimum sample size"
+}

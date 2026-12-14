@@ -1,0 +1,8 @@
+{
+  "case_id": "normal",
+  "tables": [
+    "normal_samples.csv",
+    "normal_measures.csv"
+  ],
+  "notes": "two tables joined on sample_id"
+}

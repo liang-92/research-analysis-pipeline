@@ -1,0 +1,13 @@
+# 实测通过的版本（2026-12-14，Windows，Python 3.13.16）
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+PyYAML==6.0.4
+openpyxl==3.1.5
+
+# 说明：
+# - matplotlib 用于出图，字体链按 Source Han Sans SC → Microsoft YaHei → SimHei → Arial → DejaVu Sans 回退；
+#   Noto Sans SC 在本机只有一个字重，放在首位会触发 findfont 警告，故排在 SimHei 之后。
+# - openpyxl 只在输入是 .xlsx 时需要；纯 CSV 任务可以不装。
+# - 没有 sklearn / statsmodels 依赖：本包只做描述统计与组间检验。

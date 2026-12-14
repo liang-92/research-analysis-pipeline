@@ -1,0 +1,265 @@
+{
+  "verdict": "pass",
+  "files": 50,
+  "total_bytes": 248798,
+  "total_kb": 243.0,
+  "largest": {
+    "path": "pipeline.py",
+    "bytes": 20711,
+    "suffix": ".py"
+  },
+  "p0": [],
+  "p1": [],
+  "inventory": [
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 5077,
+      "suffix": ".md"
+    },
+    {
+      "path": "compliance.json",
+      "bytes": 5290,
+      "suffix": ".json"
+    },
+    {
+      "path": "defect_log.md",
+      "bytes": 7406,
+      "suffix": ".md"
+    },
+    {
+      "path": "examples/example_case.json",
+      "bytes": 113,
+      "suffix": ".json"
+    },
+    {
+      "path": "examples/example_data.csv",
+      "bytes": 354,
+      "suffix": ".csv"
+    },
+    {
+      "path": "examples/README.md",
+      "bytes": 1032,
+      "suffix": ".md"
+    },
+    {
+      "path": "gain_report.json",
+      "bytes": 4597,
+      "suffix": ".json"
+    },
+    {
+      "path": "GITHUB_URL.txt",
+      "bytes": 63,
+      "suffix": ".txt"
+    },
+    {
+      "path": "innovation.md",
+      "bytes": 4711,
+      "suffix": ".md"
+    },
+    {
+      "path": "LIMITS.md",
+      "bytes": 3474,
+      "suffix": ".md"
+    },
+    {
+      "path": "pipeline/baseline_compare.py",
+      "bytes": 11247,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/checkpoints.py",
+      "bytes": 7468,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/common.py",
+      "bytes": 5885,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/compliance_check.py",
+      "bytes": 5292,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/contract_guard.py",
+      "bytes": 7619,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/s1_import.py",
+      "bytes": 16631,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/s2_clean.py",
+      "bytes": 9028,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/s3_stats.py",
+      "bytes": 16297,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/s4_figure.py",
+      "bytes": 9758,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/s5_report.py",
+      "bytes": 15730,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline/viz.py",
+      "bytes": 3812,
+      "suffix": ".py"
+    },
+    {
+      "path": "pipeline.py",
+      "bytes": 20711,
+      "suffix": ".py"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3102,
+      "suffix": ".md"
+    },
+    {
+      "path": "references/agent-contract.md",
+      "bytes": 3942,
+      "suffix": ".md"
+    },
+    {
+      "path": "references/checkpoints.md",
+      "bytes": 2805,
+      "suffix": ".md"
+    },
+    {
+      "path": "references/field-dictionary.md",
+      "bytes": 2698,
+      "suffix": ".md"
+    },
+    {
+      "path": "references/resume-and-partial.md",
+      "bytes": 2507,
+      "suffix": ".md"
+    },
+    {
+      "path": "reports/bad-input-result.json",
+      "bytes": 1603,
+      "suffix": ".json"
+    },
+    {
+      "path": "reports/bad-input.md",
+      "bytes": 2908,
+      "suffix": ".md"
+    },
+    {
+      "path": "reports/decision-log-sample.md",
+      "bytes": 3400,
+      "suffix": ".md"
+    },
+    {
+      "path": "reports/real-cases.md",
+      "bytes": 3717,
+      "suffix": ".md"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 574,
+      "suffix": ".txt"
+    },
+    {
+      "path": "rules/cleaning.yaml",
+      "bytes": 1365,
+      "suffix": ".yaml"
+    },
+    {
+      "path": "rules/report.yaml",
+      "bytes": 3019,
+      "suffix": ".yaml"
+    },
+    {
+      "path": "rules/schema.yaml",
+      "bytes": 1842,
+      "suffix": ".yaml"
+    },
+    {
+      "path": "rules/stats.yaml",
+      "bytes": 2299,
+      "suffix": ".yaml"
+    },
+    {
+      "path": "selftest/cases/case_edge.json",
+      "bytes": 160,
+      "suffix": ".json"
+    },
+    {
+      "path": "selftest/cases/case_fault.json",
+      "bytes": 127,
+      "suffix": ".json"
+    },
+    {
+      "path": "selftest/cases/case_normal.json",
+      "bytes": 150,
+      "suffix": ".json"
+    },
+    {
+      "path": "selftest/cases/edge_wide.csv",
+      "bytes": 1673,
+      "suffix": ".csv"
+    },
+    {
+      "path": "selftest/cases/fault_small.csv",
+      "bytes": 150,
+      "suffix": ".csv"
+    },
+    {
+      "path": "selftest/cases/normal_measures.csv",
+      "bytes": 312,
+      "suffix": ".csv"
+    },
+    {
+      "path": "selftest/cases/normal_samples.csv",
+      "bytes": 507,
+      "suffix": ".csv"
+    },
+    {
+      "path": "selftest/cld_counterexample.json",
+      "bytes": 2031,
+      "suffix": ".json"
+    },
+    {
+      "path": "selftest/run_cld_counterexample.py",
+      "bytes": 3065,
+      "suffix": ".py"
+    },
+    {
+      "path": "selftest/run_selftest.py",
+      "bytes": 11311,
+      "suffix": ".py"
+    },
+    {
+      "path": "selftest/test_report.json",
+      "bytes": 17075,
+      "suffix": ".json"
+    },
+    {
+      "path": "SKILL.md",
+      "bytes": 6593,
+      "suffix": ".md"
+    },
+    {
+      "path": "SUBMISSION.md",
+      "bytes": 4827,
+      "suffix": ".md"
+    },
+    {
+      "path": "USAGE.md",
+      "bytes": 3441,
+      "suffix": ".md"
+    }
+  ]
+}

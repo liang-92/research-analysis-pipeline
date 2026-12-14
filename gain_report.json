@@ -1,0 +1,182 @@
+{
+  "rubric": [
+    {
+      "key": "descriptive_complete",
+      "item": "每个水平都有 n、中心值与离散度",
+      "points": 10
+    },
+    {
+      "key": "cleaning_logged",
+      "item": "缺测删除与去重都有计数记录",
+      "points": 10
+    },
+    {
+      "key": "types_normalised",
+      "item": "表头与类型归一有逐列状态",
+      "points": 10
+    },
+    {
+      "key": "outliers_ruled",
+      "item": "异常值有规则与计数",
+      "points": 10
+    },
+    {
+      "key": "test_justified",
+      "item": "检验选择有决策记录",
+      "points": 10
+    },
+    {
+      "key": "effect_size",
+      "item": "报告效应量，或明确说明样本不足未做检验",
+      "points": 10
+    },
+    {
+      "key": "multiplicity",
+      "item": "多重比较校正有记录",
+      "points": 10
+    },
+    {
+      "key": "figure_matches",
+      "item": "图与统计同源可核对",
+      "points": 10
+    },
+    {
+      "key": "numbers_traceable",
+      "item": "报告数字可追溯",
+      "points": 10
+    },
+    {
+      "key": "reproducible",
+      "item": "五段清单含哈希",
+      "points": 10
+    }
+  ],
+  "cases": [
+    {
+      "case": "normal",
+      "baseline": {
+        "score": 10,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 0,
+          "types_normalised": 0,
+          "outliers_ruled": 0,
+          "test_justified": 0,
+          "effect_size": 0,
+          "multiplicity": 0,
+          "figure_matches": 0,
+          "numbers_traceable": 0,
+          "reproducible": 0
+        },
+        "elapsed": 0.47,
+        "status": "ok"
+      },
+      "skill": {
+        "score": 100,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 10,
+          "types_normalised": 10,
+          "outliers_ruled": 10,
+          "test_justified": 10,
+          "effect_size": 10,
+          "multiplicity": 10,
+          "figure_matches": 10,
+          "numbers_traceable": 10,
+          "reproducible": 10
+        },
+        "elapsed": 2.75,
+        "status": "ok"
+      },
+      "gap": 90,
+      "repairs_needed": 9,
+      "repairs_left_after": 0
+    },
+    {
+      "case": "edge",
+      "baseline": {
+        "score": 10,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 0,
+          "types_normalised": 0,
+          "outliers_ruled": 0,
+          "test_justified": 0,
+          "effect_size": 0,
+          "multiplicity": 0,
+          "figure_matches": 0,
+          "numbers_traceable": 0,
+          "reproducible": 0
+        },
+        "elapsed": 0.22,
+        "status": "ok"
+      },
+      "skill": {
+        "score": 100,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 10,
+          "types_normalised": 10,
+          "outliers_ruled": 10,
+          "test_justified": 10,
+          "effect_size": 10,
+          "multiplicity": 10,
+          "figure_matches": 10,
+          "numbers_traceable": 10,
+          "reproducible": 10
+        },
+        "elapsed": 2.57,
+        "status": "ok"
+      },
+      "gap": 90,
+      "repairs_needed": 9,
+      "repairs_left_after": 0
+    },
+    {
+      "case": "fault",
+      "baseline": {
+        "score": 10,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 0,
+          "types_normalised": 0,
+          "outliers_ruled": 0,
+          "test_justified": 0,
+          "effect_size": 0,
+          "multiplicity": 0,
+          "figure_matches": 0,
+          "numbers_traceable": 0,
+          "reproducible": 0
+        },
+        "elapsed": 0.06,
+        "status": "ok"
+      },
+      "skill": {
+        "score": 100,
+        "points": {
+          "descriptive_complete": 10,
+          "cleaning_logged": 10,
+          "types_normalised": 10,
+          "outliers_ruled": 10,
+          "test_justified": 10,
+          "effect_size": 10,
+          "multiplicity": 10,
+          "figure_matches": 10,
+          "numbers_traceable": 10,
+          "reproducible": 10
+        },
+        "elapsed": 2.76,
+        "status": "ok"
+      },
+      "gap": 90,
+      "repairs_needed": 9,
+      "repairs_left_after": 0
+    }
+  ],
+  "baseline_mean": 10.0,
+  "skill_mean": 100.0,
+  "gain": 90.0,
+  "baseline_seconds": 0.75,
+  "skill_seconds": 8.08,
+  "note": "baseline is a bare agent on the same case; both sides are graded from their own output files"
+}

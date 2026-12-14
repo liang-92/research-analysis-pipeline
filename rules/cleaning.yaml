@@ -1,0 +1,41 @@
+# Cleaning rules, in execution order. Reordering this list changes the numbers,
+# which is why the order is data and the applied order is recorded per run.
+order:
+  - coerce_types
+  - drop_empty_columns
+  - drop_constant_columns
+  - drop_duplicate_keys
+  - drop_duplicate_rows
+  - drop_missing_outcome
+  - flag_outliers
+
+coerce_types:
+  numeric_report_ratio: true      # columns with too many unparsable values are kept, flagged, counted
+  unparsable_become_null: true
+
+duplicates:
+  key_based: true
+  keep: first_sorted             # first by key, then by input order
+  report_row_indices: true
+  max_drop_fraction: 0.5         # a key that repeats more often than this is a measurement, not an id
+
+missing:
+  outcome: drop                   # rows without a measured outcome carry no information
+  group: keep_as_level_unknown    # a blank group becomes its own explicit level, never silently merged
+  covariate: keep
+  max_drop_fraction: 0.5          # above this, stop and report instead of quietly halving the data
+
+outliers:
+  method: mad                     # mad | iqr
+  mad_threshold: 3.5
+  iqr_multiplier: 1.5
+  action: flag                    # flag, never drop: removing data is the analyst's call, not a script's
+  record_values: true
+
+constants:
+  min_distinct_for_variation: 2
+
+determinism:
+  sort_by_key: true
+  float_format: "%.6g"
+  seed: 20261214

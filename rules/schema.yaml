@@ -1,0 +1,86 @@
+# How a raw table becomes named fields. One place, so a new dataset means a new
+# block here rather than an edit to five stage scripts.
+nulls: ["", "na", "n/a", "nan", "null", "none", "-", "--", "无", "缺失", "未测", "n.a."]
+
+normalisation:
+  strip_bom: true
+  strip_whitespace: true
+  casefold: true
+  strip_unit_from_header: true
+  collapse_spaces: true
+
+unit_pattern: '[(（]\s*([^)）]{1,20})\s*[)）]\s*$'
+
+# Role aliases matched against the normalised header. First hit wins.
+roles:
+  key:
+    - id
+    - sample_id
+    - subject_id
+    - patient_id
+    - record_id
+    - 编号
+    - 样本号
+    - 受试者
+  group:
+    - group
+    - treatment
+    - arm
+    - condition
+    - cohort
+    - 分组
+    - 处理
+    - 组别
+  outcome:
+    - value
+    - score
+    - response
+    - outcome
+    - measurement
+    - 数值
+    - 指标
+    - 得分
+    - 读数
+  time:
+    - date
+    - time
+    - visit
+    - day
+    - week
+    - 日期
+    - 时间
+    - 访视
+    - 周
+  covariate:
+    - age
+    - sex
+    - gender
+    - bmi
+    - batch
+    - site
+    - 年龄
+    - 性别
+    - 批次
+
+# Which role the pipeline needs. Missing a required role is a hard stop with a
+# message that names the column it looked for.
+required_roles: [outcome]
+optional_roles: [group, key, time, covariate]
+
+type_inference:
+  numeric_parse_ratio: 0.9
+  datetime_parse_ratio: 0.85
+  nominal_max_unique: 40
+  id_unique_ratio: 0.5
+
+join:
+  # When the case has several tables, this is how they are aligned.
+  key_role: key
+  how: left
+  validate: one_to_one
+  on_duplicate_keys: keep_first_sorted
+
+field_map_contract:
+  # Every source column must end up with exactly one of these statuses.
+  statuses: [used_as_key, used_as_group, used_as_outcome, used_as_time, used_as_covariate,
+             dropped_empty, dropped_constant, dropped_unparsable, unused]
