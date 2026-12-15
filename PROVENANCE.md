@@ -4,13 +4,13 @@
 
 | 项 | 值 |
 | :-- | :-- |
-| 包文件名 | research-analysis-pipeline-v0.7.2.zip |
-| zip 字节数 | 102545 |
-| SHA256 | 1667B3AB3C7CE199CAF874E3162D9C663ECD9AB3FC9D60DBB97A1391040B8D7B |
+| 包文件名 | research-analysis-pipeline-v0.8.3.zip |
+| zip 字节数 | 113446 |
+| SHA256 | b42bf64cb5931c68e38559af4ac669f10ff84d77d1725faf58146a421fee855f |
 | 包内文件数 | 50 |
-| 包内总字节 | 248798 |
-| 提交 tag | v0.7.2 |
+| 包内总字节 | 286555 |
+| 提交 tag | v0.8.3 |
 
-提交包已去掉外壳目录，zip 第一层就是 SKILL.md 与各子目录。tag \0.7.2\ 与 tag \0.7.1\ 指向同一棵包树，内容与 research-analysis-pipeline-v0.7.2.zip 逐字节一致（核对时须 \core.autocrlf=false\）。
+提交包已去掉外壳目录，zip 第一层就是 SKILL.md 与各子目录。tag `v0.8.3` 与 main 指向同一棵树，内容与 `research-analysis-pipeline-v0.8.3.zip` 逐字节一致（核对时须 `core.autocrlf=false`）。
 
-main 分支在包树之上仅多本文件一个，评审计数请按 tag 的 50 个文件。
+仓库在包树之上仅多本文件一个，共 51 个文件；评审计数请按包内 50 个文件。
