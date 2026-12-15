@@ -87,6 +87,7 @@ def run(work: Path, case: dict | None = None) -> dict:
     ledger: list[dict] = []
     before = {"rows": int(len(df)), "distribution": _distribution(df, outcome, group)}
     stage.rows_in = int(len(df))
+    key_dedupe = {"key": key, "attempted": False, "applied": False, "refused": False}
 
     for rule in cleaning["order"]:
         rows_before = int(len(df))
@@ -107,17 +108,20 @@ def run(work: Path, case: dict | None = None) -> dict:
         elif rule == "drop_duplicate_keys":
             key_is_measure = key in (outcome, group) if key else False
             if key and key in df.columns and not key_is_measure:
+                key_dedupe["attempted"] = True
                 dup_mask = df.duplicated(subset=[key], keep="first")
                 removed_n = int(dup_mask.sum())
                 # Refuse a dedupe that would take out more than the allowed fraction:
                 # a "key" that repeats this often is a measurement, not an identifier.
                 dup_limit = cleaning["duplicates"]["max_drop_fraction"]
                 if removed_n / max(len(df), 1) > dup_limit:
+                    key_dedupe["refused"] = True
                     detail = {"duplicates_removed": 0, "refused": True,
                               "would_remove": removed_n, "limit": dup_limit,
                               "note": "key repeats too often to be an identifier; rule skipped "
                                       "and reported instead of halving the table"}
                 else:
+                    key_dedupe["applied"] = True
                     removed = df.loc[dup_mask, key].astype(str).tolist()[:20]
                     df = df.loc[~dup_mask]
                     detail = {"duplicates_removed": removed_n, "example_keys": removed}
@@ -172,6 +176,7 @@ def run(work: Path, case: dict | None = None) -> dict:
         "outliers": {"flagged": int(df["outlier_flag"].sum()) if "outlier_flag" in df else 0,
                      "method": cleaning["outliers"]["method"],
                      "action": cleaning["outliers"]["action"]},
+        "duplicates": key_dedupe,
         "levels": natural_sort(df[group].dropna()) if group else [],
         "drop_fraction": round(drop_fraction, 4),
     }

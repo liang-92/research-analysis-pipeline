@@ -126,6 +126,48 @@ def _strip_unit(text: str) -> str:
     return re.sub(r"\s*[（(][^)）]*[)）]\s*$", "", str(text)).strip().casefold()
 
 
+def _norm_unit(text: str) -> str:
+    """Compare units without letting spacing, case or the micro sign create a false pass.
+
+    This is deliberately not a converter: mg/L and g/L stay different units, because
+    inventing a factor here would silently change the reported quantity.
+    """
+    value = str(text or "").strip().casefold().replace("μ", "u").replace("µ", "u")
+    value = value.replace(" ", "").replace("·", "").replace("_", "")
+    return value
+
+
+def check_units(case: dict, frame: pd.DataFrame, meta: list[dict]) -> dict:
+    """Validate declared units against the units parsed from the headers.
+
+    A mismatch is not fixed by conversion. It is recorded and the inferential test
+    is blocked downstream, because a p-value computed across mg/L and g/L is not a
+    p-value for either quantity.
+    """
+    expected = (case or {}).get("expected_units") or {}
+    checked, mismatches = [], []
+    for declared_name, declared_unit in expected.items():
+        resolved = _resolve_column(frame, str(declared_name))
+        if resolved is None:
+            mismatches.append({"column": str(declared_name), "declared": str(declared_unit),
+                               "observed": None, "reason": "column not found"})
+            continue
+        column = next((item for item in meta if item["key"] == resolved), {})
+        observed = column.get("unit", "")
+        ok = _norm_unit(observed) == _norm_unit(declared_unit)
+        checked.append({"column": resolved, "declared": str(declared_unit), "observed": observed, "ok": ok})
+        if not ok:
+            mismatches.append({"column": resolved, "declared": str(declared_unit),
+                               "observed": observed, "reason": "unit string differs"})
+    return {
+        "ok": not mismatches,
+        "policy": "block_inferential_test",
+        "checked": checked,
+        "mismatches": mismatches,
+        "note": "no conversion is attempted; a mismatch degrades the run to descriptive statistics",
+    }
+
+
 def _resolve_column(df: pd.DataFrame, wanted: str) -> str | None:
     """Find the column a case names, tolerating case, spacing and units.
 
@@ -283,6 +325,9 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
                 "treated as that many levels because the case declares it as the grouping factor")
             roles["group_is_coded"] = True
     mark_statuses(role_table, roles)
+    unit_check = check_units(case, merged, role_table)
+    if not unit_check["ok"]:
+        stage.notes.append(f"unit mismatch: {unit_check['mismatches']}; inferential test will be blocked")
     if applied:
         stage.notes.append(f"overrides applied: {applied}")
 
@@ -294,8 +339,9 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
         update_manifest(work, entry)
         write_json(work / "import_report.json", {"ok": False, "error": "missing_required_role",
                                                  "missing": required_missing,
-                                                 "columns": [c["key"] for c in role_table]})
-        raise SystemExit(2)
+                                                 "columns": [c["key"] for c in role_table],
+                                                 "unit_check": unit_check})
+        raise KeyError(f"missing required role(s): {required_missing}")
 
     outcome = roles["outcome"]
     group = roles.get("group")
@@ -312,6 +358,7 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
         "case_id": case.get("case_id", "case"),
         "roles": roles,
         "columns": role_table,
+        "unit_check": unit_check,
         "contract_statuses": schema["field_map_contract"]["statuses"],
         "every_column_accounted": all(c["status"] in schema["field_map_contract"]["statuses"] for c in role_table),
     }
@@ -334,6 +381,7 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
         "levels": {group: natural_sort(merged[group].dropna())} if group else {},
         "join": {"tables": len(frames), "how": schema["join"]["how"], "key": roles.get("key")},
         "overrides": applied,
+        "unit_check": unit_check,
     }
     write_json(work / "import_report.json", report)
     stage.add_output(work / "import_report.json")

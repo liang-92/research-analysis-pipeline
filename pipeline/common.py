@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -88,6 +89,77 @@ def read_table(path: Path, nulls: set[str] | None = None) -> tuple[pd.DataFrame,
     log["rows_read"] = int(len(df))
     log["columns_read"] = [str(c) for c in df.columns]
     return df, log
+
+
+class StepRecorder:
+    """Append-only step ledger for one run.
+
+    Each stage gets one record with an attempts list. A failed first attempt and a
+    successful retry are the same step, not two unrelated steps, because the next
+    stage consumes the retry's output. The file is JSONL so a reader can tail it
+    while the run is still going and still get complete JSON objects.
+    """
+
+    def __init__(self, work: Path, case_id: str):
+        self.work = Path(work)
+        self.case_id = str(case_id)
+        self.path = self.work / "steps.jsonl"
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("", encoding="utf-8")
+        self.records: list[dict] = []
+
+    @staticmethod
+    def now() -> str:
+        return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    def add(self, record: dict) -> dict:
+        payload = {
+            "case_id": self.case_id,
+            "step_id": record["step_id"],
+            "parent_step": record.get("parent_step"),
+            "stage": record["stage"],
+            "tool": record.get("tool"),
+            "status": record.get("status"),
+            "attempts": record.get("attempts", []),
+            "inputs": record.get("inputs", []),
+            "outputs": record.get("outputs", []),
+            "assertions": record.get("assertions", []),
+            "error": record.get("error"),
+            "fallback": record.get("fallback"),
+            "started_at": record.get("started_at"),
+            "ended_at": record.get("ended_at"),
+            "seconds": record.get("seconds"),
+        }
+        with open(self.path, "a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False, default=_json_default) + "\n")
+        self.records.append(payload)
+        return payload
+
+    def summary(self) -> list[dict]:
+        out = []
+        for record in self.records:
+            assertions = record.get("assertions") or []
+            out.append({
+                "step_id": record["step_id"],
+                "parent_step": record.get("parent_step"),
+                "stage": record["stage"],
+                "tool": record.get("tool"),
+                "status": record.get("status"),
+                "attempt_count": len(record.get("attempts") or []),
+                "inputs": [item.get("path") if isinstance(item, dict) else item for item in record.get("inputs", [])],
+                "outputs": [item.get("path") if isinstance(item, dict) else item for item in record.get("outputs", [])],
+                "assertions_passed": sum(1 for item in assertions if item.get("ok")),
+                "assertions_total": len(assertions),
+                "error": record.get("error"),
+                "fallback": record.get("fallback"),
+            })
+        return out
+
+    def by_stage(self) -> dict:
+        out: dict[str, list[str]] = {}
+        for record in self.records:
+            out.setdefault(record["stage"], []).append(record["step_id"])
+        return out
 
 
 class Stage:

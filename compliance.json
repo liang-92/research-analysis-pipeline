@@ -1,11 +1,11 @@
 {
   "verdict": "pass",
   "files": 50,
-  "total_bytes": 248798,
-  "total_kb": 243.0,
+  "total_bytes": 286555,
+  "total_kb": 279.8,
   "largest": {
     "path": "pipeline.py",
-    "bytes": 20711,
+    "bytes": 41830,
     "suffix": ".py"
   },
   "p0": [],
@@ -13,18 +13,13 @@
   "inventory": [
     {
       "path": "CHANGELOG.md",
-      "bytes": 5077,
+      "bytes": 11496,
       "suffix": ".md"
     },
     {
       "path": "compliance.json",
-      "bytes": 5290,
+      "bytes": 5284,
       "suffix": ".json"
-    },
-    {
-      "path": "defect_log.md",
-      "bytes": 7406,
-      "suffix": ".md"
     },
     {
       "path": "examples/example_case.json",
@@ -53,7 +48,7 @@
     },
     {
       "path": "innovation.md",
-      "bytes": 4711,
+      "bytes": 4998,
       "suffix": ".md"
     },
     {
@@ -68,37 +63,37 @@
     },
     {
       "path": "pipeline/checkpoints.py",
-      "bytes": 7468,
+      "bytes": 8282,
       "suffix": ".py"
     },
     {
       "path": "pipeline/common.py",
-      "bytes": 5885,
+      "bytes": 8927,
       "suffix": ".py"
     },
     {
       "path": "pipeline/compliance_check.py",
-      "bytes": 5292,
+      "bytes": 5411,
       "suffix": ".py"
     },
     {
       "path": "pipeline/contract_guard.py",
-      "bytes": 7619,
+      "bytes": 7776,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s1_import.py",
-      "bytes": 16631,
+      "bytes": 19051,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s2_clean.py",
-      "bytes": 9028,
+      "bytes": 9293,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s3_stats.py",
-      "bytes": 16297,
+      "bytes": 17982,
       "suffix": ".py"
     },
     {
@@ -118,17 +113,17 @@
     },
     {
       "path": "pipeline.py",
-      "bytes": 20711,
+      "bytes": 41830,
       "suffix": ".py"
     },
     {
       "path": "README.md",
-      "bytes": 3102,
+      "bytes": 3369,
       "suffix": ".md"
     },
     {
       "path": "references/agent-contract.md",
-      "bytes": 3942,
+      "bytes": 4230,
       "suffix": ".md"
     },
     {
@@ -147,29 +142,34 @@
       "suffix": ".md"
     },
     {
-      "path": "reports/bad-input-result.json",
-      "bytes": 1603,
+      "path": "reports/failure-branches.json",
+      "bytes": 3744,
       "suffix": ".json"
     },
     {
-      "path": "reports/bad-input.md",
-      "bytes": 2908,
-      "suffix": ".md"
-    },
-    {
-      "path": "reports/decision-log-sample.md",
-      "bytes": 3400,
+      "path": "reports/failure-branches.md",
+      "bytes": 3044,
       "suffix": ".md"
     },
     {
       "path": "reports/real-cases.md",
-      "bytes": 3717,
+      "bytes": 4174,
+      "suffix": ".md"
+    },
+    {
+      "path": "reports/steps-sample.md",
+      "bytes": 3730,
       "suffix": ".md"
     },
     {
       "path": "requirements.txt",
       "bytes": 574,
       "suffix": ".txt"
+    },
+    {
+      "path": "RUBRIC.md",
+      "bytes": 4521,
+      "suffix": ".md"
     },
     {
       "path": "rules/cleaning.yaml",
@@ -232,28 +232,28 @@
       "suffix": ".json"
     },
     {
+      "path": "selftest/make_fixtures.py",
+      "bytes": 2057,
+      "suffix": ".py"
+    },
+    {
       "path": "selftest/run_cld_counterexample.py",
-      "bytes": 3065,
+      "bytes": 3306,
       "suffix": ".py"
     },
     {
       "path": "selftest/run_selftest.py",
-      "bytes": 11311,
+      "bytes": 25798,
       "suffix": ".py"
     },
     {
-      "path": "selftest/test_report.json",
-      "bytes": 17075,
-      "suffix": ".json"
-    },
-    {
       "path": "SKILL.md",
-      "bytes": 6593,
+      "bytes": 7941,
       "suffix": ".md"
     },
     {
       "path": "SUBMISSION.md",
-      "bytes": 4827,
+      "bytes": 4471,
       "suffix": ".md"
     },
     {

@@ -163,6 +163,11 @@ def run_test(df: pd.DataFrame, outcome: str, group: str | None, choice: dict, cf
     if test == "none":
         result["note"] = choice.get("report", "no between-group test")
         return result
+    if test == "insufficient":
+        result.update(name="insufficient",
+                      note=choice.get("report", "the inferential test was blocked; descriptive statistics only"),
+                      effect=None, effect_name=None)
+        return result
     if any(g.size < cfg["min_group_n"] for g in groups) or sum(g.size for g in groups) < cfg["min_total_n"]:
         result.update(name="insufficient", note="at least one group is below the minimum sample size; "
                                                "no p-value is reported", effect=None, effect_name=None)
@@ -255,6 +260,7 @@ def run(work: Path) -> dict:
     field_map = read_json(work / "field_map.json")
     roles = field_map["roles"]
     outcome, group = roles["outcome"], roles.get("group")
+    unit_check = field_map.get("unit_check") or {"ok": True, "checked": [], "mismatches": []}
     stage.rows_in = int(len(df))
     if outcome not in df.columns:
         entry = stage.finish("failed", note=f"outcome column '{outcome}' missing from clean.csv")
@@ -262,7 +268,17 @@ def run(work: Path) -> dict:
         raise SystemExit(2)
 
     structure = build_structure(df, outcome, group, cfg)
+    structure["unit_check"] = unit_check
     choice = select_test(structure, cfg)
+    if not unit_check.get("ok", True):
+        # The import stage found a declared/observed unit mismatch. Stop the
+        # inferential branch here, before any p-value is computed, and keep the
+        # descriptive table: a p-value across mg/L and g/L would be a number for
+        # neither quantity.
+        choice = {"id": "unit_mismatch", "test": "insufficient", "effect": None,
+                  "posthoc": None, "report": "unit mismatch: inferential test blocked; descriptive statistics only",
+                  "trace": [{"rule": "unit_mismatch", "clause": "unit_check.ok", "expected": True,
+                             "actual": False, "pass": False}]}
     # A caller may pin the test; the report keeps saying so, because a pinned test is
     # an assumption, not a finding.
     forced = (read_json(work / "case.json").get("overrides", {}) if (work / "case.json").exists() else {}).get("test")
@@ -291,6 +307,10 @@ def run(work: Path) -> dict:
     if post:
         rationale.append({"decision": "multiplicity", "chosen": cfg["multiplicity"]["correction"],
                           "comparisons": len(post)})
+    if not unit_check.get("ok", True):
+        rationale.append({"decision": "unit_check", "chosen": "block_inferential_test",
+                          "mismatches": unit_check.get("mismatches", []),
+                          "note": "no unit conversion was attempted"})
 
     uncertainty = []
     if structure["min_group_n"] < cfg["min_group_n"]:
@@ -299,6 +319,10 @@ def run(work: Path) -> dict:
         uncertainty.append("样本量不足以做检验，只报描述统计")
     if structure["variance_equal"] is False:
         uncertainty.append("各组方差不齐，已改用 Welch / Kruskal 分支")
+    if not unit_check.get("ok", True):
+        mismatch = "、".join(f"{m['column']} 声明 {m['declared']}，表头 {m['observed']}"
+                             for m in unit_check.get("mismatches", []))
+        uncertainty.append(f"单位不一致（{mismatch}）；未做换算，组间检验已停，只报描述统计")
     flagged = int(df["outlier_flag"].sum()) if "outlier_flag" in df.columns else 0
     if flagged:
         uncertainty.append(f"{flagged} 个观测被标记为异常值，仍保留在分析中")

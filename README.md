@@ -47,8 +47,8 @@ python pipeline.py --case selftest/cases/case_normal.json --out _t/demo
 
 ## 验证过什么
 
-- 三案例 × 三轮：产物 sha256 逐轮一致，`selftest/test_report.json` 里逐轮列了哈希。
+- 三案例 × 三轮：产物 sha256 逐轮一致；`python selftest/run_selftest.py --workdir %TEMP%\bohrium-selftest --report %TEMP%\bohrium-selftest-report.json` 的报告中逐轮列了哈希，并断言包内清单未变；工作目录退出时清理，报告留在工作目录之外。
 - 坏输入：表不存在时该段 `failed`、下游 `skipped_failed_upstream`、`result.json` 照写（平台路径退出码 0，`--strict-exit` 才为 2）、中间产物保留。
 - 续跑：`--resume` 后产物与首跑逐字节相同。
-- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 49/50，只剩一个位置；后续只做合并，不再新增独立文件。
-- 基线对照：同一输入下裸基线 10 分、本包 100 分（十项检查单，`gain_report.json`）。
+- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，已顶格，后续不再新增独立文件。
+- 基线对照：同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过；人工返修 9 项 → 0 项（包内自建检查表折算，不是平台评分，也不预测平台分数）。

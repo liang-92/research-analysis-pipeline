@@ -1,66 +1,46 @@
 # 提交说明
 
-版本：提交版 v0.6（对应代码版本 0.1.2，2026-12-14 冻结）。
+版本：提交版 v0.8.3（对应代码版本 0.2.3，2026-12-15 冻结）。
 
-三段：好任务、好作品、好效果。数字都取自包内文件，可逐条复查。
+## 一、好任务
 
-## 一、好任务：这题要的到底是什么
+题面要的不是“能跑出一个 p 值的脚本”，而是“一份别人能拿去核对的分析”。差别在举证责任：前者只要能跑通，后者要回答“这行数据为什么被删”“为什么用 Welch”“报告里的 0.0148 从哪来”“失败时停在哪一步”。通用 Agent 的答案常常停在对话里；本题要求把过程落成文件，并能按步骤号回指。
 
-题面要的不是"能跑出一个 p 值的脚本"，而是"一份别人能拿去核对的分析"。这两个要求的差别在于举证责任：前者只要能跑通，后者要回答"这行数据为什么被删""为什么用 Welch""报告里的 0.0148 从哪来"。所以包的设计从举证出发，而不是从计算出发：
+## 二、好作品
 
-- 规则外置到 `rules/*.yaml`，代码只执行规则并记账，改口径不用改代码。
-- 每一步都留账：清洗留 ledger、选检验留 rationale、报告留数字溯源结果、产物留哈希。
-- 不确定的地方不装确定：样本不足就不报 p 值，图上不标字母，报告写"未做组间检验"。
+五段流水线，每段一个 `step_id`：`S1 import → S2 clean → S3 stats → S4 figure → S5 report`。
 
-## 二、好作品：交付了什么
+**步骤账本。** 每次运行写 `work/steps.jsonl`，一行一个 JSON 事件，字段含 `step_id`、`parent_step`、`stage`、`tool`、`status`、`attempts`、`inputs`、`outputs`、`assertions`、`error`、`fallback`、时间戳。`result.json` 通过 `steps_file`、`steps`、`step_index` 指回步骤号。重试不新增 step，写在同一 step 的 `attempts` 列表。
 
-五段流水线 + 四份规则表 + 三案例夹具 + 三个工程件（契约 / 合规 / 基线对照）+ 一份自测。
+**步骤间断言。** 共 19 条：import 的 I1–I5、clean 的 C1–C3、stats 的 S1–S4、figure 的 F1–F4、report 的 R1–R3。上一步的关键量被下一步消费时校验数量级与单位；断言失败不重试、不静默继续，当前 step 记 `failed`，下游记 `skipped_failed_upstream`。
 
-- 入口 `pipeline.py`：`--stage` 单段重跑，`--resume` 按 manifest 哈希续跑，失败保留中间产物。
-- `s1_import` 逐列写状态到 `field_map.json`；`s2_clean` 七步清洗逐步记账；`s3_stats` 按决策表选检验并写 `rationale`；`s4_figure` 从 `stats.json` 生成图规格；`s5_report` 渲染后全文核对数字。
-- 七个检查点：缺测、异常值、重复、假设、图与统计同源、可复现、字段覆盖。
-- 实测：`selftest/test_report.json` 三案例 × 三轮，产物 sha256 逐轮一致；续跑两次产物逐字节相同；坏输入下该段 `failed`、下游 `skipped_failed_upstream`、`result.json` 照写且平台路径退出码 0（`--strict-exit` 为 2）。
-- 打包：49 个文本文件、241.2 KB（`compliance.json`），SKILL.md 6.3 KB（限 8 KB）；资源上限 50 文件 / 500 KB / 2 MB 均在限内。文件数已到 49，后续只许合并。
-- 契约：三案例四份契约（包、输入、结果、报告）全部 `pass`。
-- Agent 介入点写在 `SKILL.md`，六个决策点的实跑记录在 `reports/decision-log-sample.md`；坏输入下的完整 `result.json` 在 `reports/bad-input.md`。
+**失败分支真的跑过。** 四类各一条实测：工具超时（1.5 s kill，被杀运行无 `result.json`，无故障重跑 `ok`）、字段缺失（`status=failed`、`E_FIELD_MISSING`、S1 failed、S2–S5 skipped）、单位不一致（`status=partial`、`E_UNIT_MISMATCH`、`test=insufficient`、`p=null`、S3 degraded）、样本量不足（`status=ok`、`test=insufficient`、无 p、无效应量）。原始记录在 `reports/failure-branches.json`，四条 `pass=true`、`all_passed=true`。
 
-## 三、好效果：比裸做法强在哪
+**规则外置。** `rules/*.yaml` 管清洗顺序、检验选择、报告模板与字段字典；代码只执行规则并记账。`contract_guard.py` 校验包、输入、结果、报告四份契约，`RESULT_KEYS` 已含 `steps_file`、`steps`，`STAGE_STATES` 已含 `degraded`、`skipped_resume`。
 
-主证据换成四项可数指标（分子/分母见括号），同一份输入、同一脚本，三个真实 UCI 案例各跑一次：
+**打包收口。** 50 个文本文件，正好顶到平台上限；新增 `RUBRIC.md`、`reports/steps-sample.md`、`reports/failure-branches.md`，替换旧的坏输入与决策日志样例，未增加文件数。
 
-| 案例 | 要素齐备 | 数值可溯源 | 数值一致 | 代码可复跑 |
-| --- | --- | --- | --- | --- |
-| Concrete | 8/8 vs 1/8 | 20/20 vs 0/42 | 3/3 vs 0/1 | 2/2 vs 2/2 |
-| Iris | 9/9 vs 1/8 | 59/59 vs 0/6 | 10/10 vs 0/1 | 2/2 vs 2/2 |
-| Wine | 9/9 vs 1/8 | 72/72 vs 0/9 | 10/10 vs 0/1 | 2/2 vs 2/2 |
-| 合计 | 26/26 vs 3/24 | 151/151 vs 0/57 | 23/23 vs 0/3 | 6/6 vs 6/6 |
+## 三、好效果
 
-读法：可复跑一项两边持平（基线脚本也是确定性的），**这一项不构成增益**，所以增益只记在前三项。溯源一项是本包自己的 `report_verify` 闸门（能找得到），一致一项是外部重算（算得对），两者分开计数，不互相顶替。
+本机 2026-12-15 实测，数字取自包内文件：
 
-外部四项评分（正确性/完整性/可读性/可核验性，各 1–5 分）降为辅助，标注"自评，不作增益主证据"：
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| 正常案例 | `status=ok`，5 个 step，19/19 断言通过 | `result.json#step_index`、`reports/steps-sample.md` |
+| 单位不一致 | `status=partial`，S3 `degraded`，`test=insufficient`，`p=null`，`effect=null` | `reports/failure-branches.json#unit_mismatch` |
+| 缺字段 | `status=failed`，`E_FIELD_MISSING`，S1 failed，S2–S5 skipped | 同上 `#missing_field` |
+| 工具超时 | 1.5 s 超时，`timed_out=true`，被杀运行无 `result.json`；重跑 `ok` | 同上 `#tool_timeout` |
+| 样本不足 | `status=ok`，`test=insufficient`，无 p、无效应量 | 同上 `#insufficient_sample` |
+| 全量自测 | `verdict=pass`；三案例×三轮哈希一致；resume 两组 `identical=True`；`steps_contract=True`；`failure_matrix=True`；`package_unchanged=True` | `selftest/run_selftest.py` 的包外报告输出 |
+| 真实案例 | iris Kruskal `p=7.449e-29`、`ε²=0.874`；wine one-way ANOVA `p=3.32e-36`（n=59/71/48）；concrete 单组不做检验；三案例 7/7 检查点 | `reports/real-cases.md` |
 
-| 案例 | 裸基线 | 本包 | 差距 |
-| --- | --- | --- | --- |
-| Concrete | 2.25 | 5.00 | +2.75 |
-| Iris | 2.00 | 5.00 | +3.00 |
-| Wine | 2.00 | 5.00 | +3.00 |
-| 均值 | 2.08 | 5.00 | +2.92 |
-
-裸基线是「pandas groupby 打一张均值表」：均值和 n 它确实算对了，但清洗记账、检验依据、效应量、图、数字溯源、result.json 契约都没有产物可举证。明细在 `_delivery/external_scores_b.json`，可数指标的逐项分子分母在 `_delivery/objective_gain.json`。
-
-旧口径（「十项检查单 10 分 → 100 分」）只作辅助：那个 100 分是脚本自己算的达标率，天然会到 100，不能当增益主证据。
-
-代价写在明处：三案例墙钟本包 0.71–0.73 秒、裸基线同量级；本包多出的时间花在清洗记账、假设检验、出图与
-数字闸门上。预算 900 秒，实测用量 0.08%。
-
-## 附：允许出现的非统计量数字
-
-`rules/report.yaml#number_whitelist` 当前只有 `95`（"95% CI"里的置信水平）。它不是统计量，因此不可能出现在 `stats.json` 里；放行理由写在此处，而不是散落在代码注释里。新增白名单项必须同步更新这一节。
+加载 / 不加载对照（辅助证据，不是外部评审）：同一输入、同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过，人工返修 9 项 → 0 项；包内自建检查表折算，不是平台评分，也不预测平台分数。normal / edge / fault 三案例均按项数计；墙钟基线 0.75 s、Skill 8.08 s。主证据是上面的步骤账本、19 条断言与四条失败分支。
 
 ## 附：真话部分
 
-- 只出一种图型，复杂图型不在本包能力内。
+- 只出一种图型 `bar_error`，复杂图型不在本包能力内。
 - 效应量没有置信区间。
-- 单位不自动换算，只在 `field_map.json` 记录差异。
+- 单位不一致不自动换算，直接阻断推断检验。
 - 组数超过 8 时显著性字母会变成双字母。
-- 上面四条都在 `LIMITS.md` 展开，不靠"理论上支持"糊过去。
+- 墙钟比裸基线慢约 10 倍，多出的时间花在清洗记账、断言、出图与数字闸门上。
+- GitHub 公开链接另加 5 分：`GITHUB_URL.txt` 已按两行格式写入；仓库已推送 v0.8.3，链接与包内 `SKILL.md` 一致。

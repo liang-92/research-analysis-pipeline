@@ -26,7 +26,11 @@
  "stages": {"import": "failed", "clean": "skipped_failed_upstream", "...": "..."},
  "completed": [], "skipped": ["clean", "stats", "figure", "report"],
  "failures": {"import": "..."}, "checkpoints": {"verdict": "not_run"},
- "artifacts": {}, "budget": {"wall_seconds": 0.02, "stage_runs": 1, "model_requests": 0},
+ "sources": [{"kind": "table", "path": "...", "sha256": "..."}],
+ "uncertainty": [{"code": "partial", "detail": "..."}],
+ "change_records": [{"step": "drop_missing_outcome", "rows_removed": 1}],
+ "artifacts": {}, "budget": {"wall_seconds": 0.02, "stage_runs": 1, "model_requests": 0,
+ "tokens_per_response": 0, "hard_limits": {"requests": 64, "seconds": 900, "tokens": 16384}},
  "elapsed_seconds": 0.02, "rules": ["cleaning", "report", "schema", "stats"]}
 ```
 

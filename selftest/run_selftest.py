@@ -11,16 +11,24 @@ Writes selftest/test_report.json and prints a one-line verdict.
 
 from __future__ import annotations
 
+import argparse
+import csv
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parent.parent
 CASE_DIR = ROOT / "selftest" / "cases"
-TMP = ROOT / "selftest" / "_tmp"
+TMP = None
+WRITE_EVIDENCE = False
 REPORT = ROOT / "selftest" / "test_report.json"
+DISPLAY_WORK = "%TEMP%\\bohrium-failure"
 
 CASES = ["case_normal.json", "case_edge.json", "case_fault.json"]
 ROUNDS = 3
@@ -48,10 +56,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def run_pipeline(case: Path, out: Path, extra: list[str] | None = None) -> dict:
+def run_pipeline(case: Path, out: Path, extra: list[str] | None = None,
+                 env: dict | None = None, timeout: float | None = None) -> dict:
     command = [sys.executable, str(ROOT / "pipeline.py"), "--case", str(case), "--out", str(out)]
     command.extend(extra or [])
-    proc = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    run_env = dict(env or os.environ)
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    proc = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", env=run_env, timeout=timeout)
     result_path = out / "result.json"
     payload = json.loads(result_path.read_text(encoding="utf-8")) if result_path.exists() else {}
     return {"returncode": proc.returncode, "stdout": proc.stdout[-2000:], "stderr": proc.stderr[-2000:],
@@ -67,7 +79,10 @@ def portable_paths(value):
     path from the machine that happened to run it.
     """
     if isinstance(value, str):
-        text = value.replace(str(ROOT), ".").replace("\\", "/")
+        text = value
+        if TMP is not None:
+            text = text.replace(str(TMP), "%TEMP%/bohrium-selftest")
+        text = text.replace(str(ROOT), ".").replace("\\", "/")
         return text.replace("./", "")
     if isinstance(value, list):
         return [portable_paths(item) for item in value]
@@ -171,7 +186,8 @@ def check_failure_branch() -> dict:
     strict = run_pipeline(broken, strict_out, ["--strict-exit"])
     result_file = out / "result.json"
     strict_file = strict_out / "result.json"
-    required = ["case_id", "status", "failed_stage", "error", "stages", "completed", "skipped", "failures"]
+    required = ["case_id", "status", "failed_stage", "error", "stages", "completed", "skipped", "failures",
+                "sources", "uncertainty", "change_records"]
     missing = [key for key in required if key not in payload]
     return {
         "result_json_written": result_file.exists(),
@@ -190,6 +206,42 @@ def check_failure_branch() -> dict:
                  and bool((payload.get("error") or {}).get("code"))
                  and run["returncode"] == 0
                  and strict_file.exists() and strict["returncode"] == 2),
+    }
+
+
+def check_duplicate_key_refusal() -> dict:
+    """A repeated sample_id in a long table is a measurement key, not a bad key.
+
+    The cleaner intentionally refuses to deduplicate when the key repeats above
+    the configured fraction. The checkpoint must honour that decision instead of
+    requiring key uniqueness and failing a valid long-format table.
+    """
+    rows = []
+    for sample in range(1, 11):
+        group = "A" if sample <= 5 else "B"
+        base = 10.0 if group == "A" else 20.0
+        for rep in range(3):
+            rows.append([f"S{sample:02d}", group, round(base + sample * 0.2 + rep * 0.03, 4)])
+    case = _case_files(TMP / "duplicate_key_case", "duplicate_key_refusal",
+                       ["sample_id", "group", "response (mg/L)"], rows)
+    out = TMP / "duplicate_key_run"
+    if out.exists():
+        shutil.rmtree(out)
+    run = run_pipeline(case, out)
+    clean = json.loads((out / "work" / "clean_report.json").read_text(encoding="utf-8"))
+    checkpoints = json.loads((out / "work" / "checkpoints.json").read_text(encoding="utf-8"))
+    duplicate_check = next(item for item in checkpoints.get("checks", []) if item["id"] == "duplicates")
+    return {
+        "case": "duplicate_key_refusal",
+        "status": run["result"].get("status"),
+        "checkpoints_verdict": checkpoints.get("verdict"),
+        "duplicate_check": duplicate_check,
+        "key_dedupe": clean.get("duplicates"),
+        "pass": (clean.get("duplicates", {}).get("refused") is True
+                 and checkpoints.get("verdict") == "pass"
+                 and duplicate_check.get("status") == "pass"
+                 and duplicate_check.get("evidence", {}).get("duplicate_rows_after") == 0
+                 and run["result"].get("status") == "ok"),
     }
 
 
@@ -229,40 +281,260 @@ def check_alias_collision() -> dict:
 
 def check_cld() -> dict:
     """The non-transitive counterexample lives in its own script; run it and read the verdict."""
-    proc = subprocess.run([sys.executable, str(ROOT / "selftest" / "run_cld_counterexample.py")],
-                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    path = ROOT / "selftest" / "cld_counterexample.json"
-    payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    out = TMP / "cld_counterexample.json"
+    proc = subprocess.run([sys.executable, str(ROOT / "selftest" / "run_cld_counterexample.py"),
+                           "--out", str(out)],
+                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    payload = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
     return {"verdict": payload.get("verdict"), "checks": payload.get("checks", {}), "returncode": proc.returncode}
 
 
-def main() -> int:
-    TMP.mkdir(parents=True, exist_ok=True)
-    results = [check_case(name) for name in CASES]
-    resume = [check_resume(CASES[0]), check_resume(CASES[1])]
-    failure = check_failure_branch()
-    cld = check_cld()
-    alias = check_alias_collision()
-    verdict = "pass" if all(r["reproducible"] for r in results) and all(r["identical"] for r in resume) \
-        and failure["pass"] and cld["verdict"] == "pass" and alias["pass"] else "fail"
-    report = {
-        "verdict": verdict,
-        "rounds_per_case": ROUNDS,
-        "python": sys.version.split()[0],
-        "cases": results,
-        "resume": resume,
-        "failure_branch": failure,
-        "cld_non_transitive": cld,
-        "alias_collision": alias,
-    }
-    REPORT.write_text(json.dumps(portable_paths(report), ensure_ascii=False, indent=2), encoding="utf-8")
-    for item in results:
-        print(f"[selftest] {item['case']:<7} rounds={len(item['rounds'])} "
-              f"hash_consistent={item['hash_consistent']} reproducible={item['reproducible']}")
-    print(f"[selftest] resume identical={[r['identical'] for r in resume]} "
-          f"failure_branch={failure['pass']} alias_key={alias['key']}")
-    print(f"[selftest] verdict={verdict} -> {REPORT.relative_to(ROOT)}")
-    return 0 if verdict == "pass" else 1
+def check_steps_contract() -> dict:
+    """Every normal case must leave a readable steps.jsonl whose ids result.json cites."""
+    rows = []
+    for case_file in CASES:
+        case_path = CASE_DIR / case_file
+        case_id = json.loads(case_path.read_text(encoding="utf-8"))["case_id"]
+        out = TMP / f"{case_id}_steps"
+        if out.exists():
+            shutil.rmtree(out)
+        run = run_pipeline(case_path, out)
+        result = run["result"]
+        steps = result.get("steps") or []
+        lines = []
+        steps_path = out / result.get("steps_file", "work/steps.jsonl")
+        if steps_path.exists():
+            lines = [json.loads(line) for line in steps_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        ids = [item.get("step_id") for item in steps]
+        rows.append({
+            "case": case_id,
+            "status": result.get("status"),
+            "steps_in_result": len(steps),
+            "steps_in_file": len(lines),
+            "ids": ids,
+            "step_index": result.get("step_index"),
+            "all_have_input_output_assertions": all(
+                "inputs" in item and "outputs" in item and "assertions" in line
+                for item, line in zip(steps, lines)),
+            "all_assertions_pass": all(item.get("assertions_passed") == item.get("assertions_total")
+                                        for item in steps),
+            "pass": (len(steps) == 5 and len(lines) == 5 and ids == ["S1", "S2", "S3", "S4", "S5"]
+                     and all(item.get("assertions_passed") == item.get("assertions_total") for item in steps)),
+        })
+    return {"cases": rows, "pass": all(item["pass"] for item in rows)}
+
+
+def _case_files(base: Path, case_id: str, header: list[str], rows: list[list]) -> Path:
+    base.mkdir(parents=True, exist_ok=True)
+    with open(base / "data.csv", "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(header)
+        writer.writerows(rows)
+    case = base / "case.json"
+    case.write_text(json.dumps({"case_id": case_id, "tables": ["data.csv"]}, ensure_ascii=False, indent=2),
+                    encoding="utf-8")
+    return case
+
+
+def check_failure_matrix() -> dict:
+    """Run the four branches the prompt names. Each branch is a real invocation."""
+    base = TMP / "failure_matrix"
+    records = []
+
+    # 1. Tool timeout: a stage that sleeps is killed by the caller's deadline, then
+    # the same input is rerun without the fault. The killed run is not accepted as
+    # a result, which is the point of the fallback.
+    timeout_case = CASE_DIR / "case_normal.json"
+    env = os.environ.copy()
+    env["PIPELINE_FAULT"] = "stats_sleep"
+    timeout_out = base / "timeout_run"
+    if timeout_out.exists():
+        shutil.rmtree(timeout_out)
+    timed_out = False
+    timeout_seconds = None
+    try:
+        run_pipeline(timeout_case, timeout_out, env=env, timeout=1.5)
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        timeout_seconds = exc.timeout
+    fallback = run_pipeline(timeout_case, base / "timeout_fallback")
+    records.append({
+        "id": "tool_timeout",
+        "prepare": f"python selftest/make_fixtures.py --out {DISPLAY_WORK}",
+        "command": "PIPELINE_FAULT=stats_sleep python pipeline.py --case selftest/cases/case_normal.json "
+                   f"--out {DISPLAY_WORK}\\failure_matrix\\timeout_run",
+        "timeout_seconds": 1.5,
+        "observed": {"timed_out": timed_out, "timeout_seconds": timeout_seconds,
+                     "killed_result_written": (timeout_out / "result.json").exists()},
+        "fallback": {"command": "python pipeline.py --case selftest/cases/case_normal.json "
+                                f"--out {DISPLAY_WORK}\\failure_matrix\\timeout_fallback",
+                     "status": fallback["result"].get("status")},
+        "degraded_to": "kill the stalled stage, rerun without the fault; no partial timeout result is accepted",
+        "pass": timed_out and fallback["result"].get("status") == "ok",
+    })
+
+    # 2. Missing field: a table with no numeric measure cannot yield an outcome role.
+    missing_case = _case_files(base / "missing_field", "missing_field",
+                               ["sample_id", "label"],
+                               [["s1", "alpha"], ["s2", "beta"], ["s3", "gamma"]])
+    missing = run_pipeline(missing_case, base / "missing_run")
+    missing_result = missing["result"]
+    records.append({
+        "id": "missing_field",
+        "prepare": f"python selftest/make_fixtures.py --out {DISPLAY_WORK}",
+        "command": f"python pipeline.py --case {DISPLAY_WORK}\\failure_matrix\\missing_field\\case.json "
+                   f"--out {DISPLAY_WORK}\\failure_matrix\\missing_run",
+        "observed": {"status": missing_result.get("status"),
+                     "error_code": (missing_result.get("error") or {}).get("code"),
+                     "failed_stage": missing_result.get("failed_stage"),
+                     "steps": [(s["step_id"], s["status"]) for s in missing_result.get("steps", [])]},
+        "degraded_to": "status=failed, result.json written, downstream stages marked skipped_failed_upstream",
+        "pass": (missing_result.get("status") == "failed"
+                 and (missing_result.get("error") or {}).get("code") == "E_FIELD_MISSING"
+                 and len(missing_result.get("steps", [])) == 5
+                 and missing_result["steps"][1]["status"] == "skipped_failed_upstream"),
+    })
+
+    # 3. Unit mismatch: declared g/L, header says mg/L. The test must stop, the
+    # descriptive table and report must survive, and the run must say partial.
+    unit_rows = []
+    for group, start in (("A", 10.0), ("B", 12.0), ("C", 14.0)):
+        for index in range(4):
+            unit_rows.append([f"{group}{index}", start + index * 0.5, group])
+    unit_case = _case_files(base / "unit_mismatch", "unit_mismatch",
+                            ["sample_id", "value(mg/L)", "group"], unit_rows)
+    unit_payload = json.loads(unit_case.read_text(encoding="utf-8"))
+    unit_payload["expected_units"] = {"value": "g/L"}
+    unit_case.write_text(json.dumps(unit_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    unit = run_pipeline(unit_case, base / "unit_run")
+    unit_result = unit["result"]
+    unit_stats = json.loads((base / "unit_run" / "work" / "stats.json").read_text(encoding="utf-8"))
+    records.append({
+        "id": "unit_mismatch",
+        "prepare": f"python selftest/make_fixtures.py --out {DISPLAY_WORK}",
+        "command": f"python pipeline.py --case {DISPLAY_WORK}\\failure_matrix\\unit_mismatch\\case.json "
+                   f"--out {DISPLAY_WORK}\\failure_matrix\\unit_run",
+        "observed": {"status": unit_result.get("status"),
+                     "degradation": unit_result.get("degradation"),
+                     "test": unit_stats.get("test", {}).get("name"),
+                     "p": unit_stats.get("test", {}).get("p"),
+                     "steps": [(s["step_id"], s["status"]) for s in unit_result.get("steps", [])]},
+        "degraded_to": "inferential test blocked; descriptive statistics, figure and report kept; status=partial",
+        "pass": (unit_result.get("status") == "partial"
+                 and (unit_result.get("degradation") or {}).get("code") == "E_UNIT_MISMATCH"
+                 and unit_stats.get("test", {}).get("name") == "insufficient"
+                 and unit_stats.get("test", {}).get("p") is None),
+    })
+
+    # 4. Insufficient sample: the existing fault case has a group below the minimum.
+    fault_case = CASE_DIR / "case_fault.json"
+    fault = run_pipeline(fault_case, base / "insufficient_run")
+    fault_stats = json.loads((base / "insufficient_run" / "work" / "stats.json").read_text(encoding="utf-8"))
+    records.append({
+        "id": "insufficient_sample",
+        "prepare": f"python selftest/make_fixtures.py --out {DISPLAY_WORK}",
+        "command": "python pipeline.py --case selftest/cases/case_fault.json "
+                   f"--out {DISPLAY_WORK}\\failure_matrix\\insufficient_run",
+        "observed": {"status": fault["result"].get("status"),
+                     "test": fault_stats.get("test", {}).get("name"),
+                     "p": fault_stats.get("test", {}).get("p"),
+                     "effect": fault_stats.get("test", {}).get("effect")},
+        "degraded_to": "insufficient: no p-value, no effect size, no significance letters; descriptive statistics kept",
+        "pass": (fault_stats.get("test", {}).get("name") == "insufficient"
+                 and fault_stats.get("test", {}).get("p") is None
+                 and fault_stats.get("test", {}).get("effect") is None),
+    })
+
+    payload = {"branches": records, "all_passed": all(item["pass"] for item in records)}
+    local = TMP / "failure-branches.json"
+    local.write_text(json.dumps(portable_paths(payload), ensure_ascii=False, indent=2), encoding="utf-8")
+    if WRITE_EVIDENCE:
+        target = ROOT / "reports" / "failure-branches.json"
+        target.write_text(json.dumps(portable_paths(payload), ensure_ascii=False, indent=2), encoding="utf-8")
+    return payload
+
+
+def package_manifest() -> dict:
+    files = [path for path in ROOT.rglob("*") if path.is_file()]
+    return {"files": len(files), "bytes": sum(path.stat().st_size for path in files)}
+
+
+def main(argv=None) -> int:
+    global TMP, WRITE_EVIDENCE
+    parser = argparse.ArgumentParser(description="run the package self-test outside the package")
+    parser.add_argument("--workdir", default=None,
+                        help="scratch directory; defaults to a fresh temp directory")
+    parser.add_argument("--keep-workdir", action="store_true",
+                        help="keep the scratch directory for inspection")
+    parser.add_argument("--write-evidence", action="store_true",
+                        help="write reports/failure-branches.json (freeze-time only)")
+    parser.add_argument("--report", default=None,
+                        help="report path; defaults to <workdir>/test_report.json")
+    args = parser.parse_args(argv)
+
+    work = Path(args.workdir).expanduser() if args.workdir else Path(
+        tempfile.mkdtemp(prefix="bohrium-selftest-"))
+    work.mkdir(parents=True, exist_ok=True)
+    TMP = work
+    WRITE_EVIDENCE = args.write_evidence
+
+    declared = json.loads((ROOT / "compliance.json").read_text(encoding="utf-8"))
+    expected = {"files": int(declared["files"]), "total_bytes": int(declared["total_bytes"])}
+    before = package_manifest()
+
+    try:
+        results = [check_case(name) for name in CASES]
+        resume = [check_resume(CASES[0]), check_resume(CASES[1])]
+        failure = check_failure_branch()
+        cld = check_cld()
+        alias = check_alias_collision()
+        duplicate_key = check_duplicate_key_refusal()
+        steps_contract = check_steps_contract()
+        failure_matrix = check_failure_matrix()
+        after = package_manifest()
+        unchanged = (before == after
+                     and after["files"] == expected["files"]
+                     and after["bytes"] == expected["total_bytes"])
+        verdict = "pass" if all(r["reproducible"] for r in results) and all(r["identical"] for r in resume) \
+            and failure["pass"] and cld["verdict"] == "pass" and alias["pass"] \
+            and duplicate_key["pass"] and steps_contract["pass"] \
+            and failure_matrix["all_passed"] and unchanged else "fail"
+        report = {
+            "verdict": verdict,
+            "rounds_per_case": ROUNDS,
+            "python": sys.version.split()[0],
+            "package": {"expected": expected, "before": before, "after": after,
+                        "unchanged": unchanged,
+                        "note": "compliance.json is the frozen declaration; before/after are full file walks"},
+            "cases": results,
+            "resume": resume,
+            "failure_branch": failure,
+            "cld_non_transitive": cld,
+            "alias_collision": alias,
+            "duplicate_key_refusal": duplicate_key,
+            "steps_contract": steps_contract,
+            "failure_matrix": failure_matrix,
+        }
+        report_path = Path(args.report) if args.report else work / "test_report.json"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(portable_paths(report), ensure_ascii=False, indent=2),
+                               encoding="utf-8")
+        for item in results:
+            print(f"[selftest] {item['case']:<7} rounds={len(item['rounds'])} "
+                  f"hash_consistent={item['hash_consistent']} reproducible={item['reproducible']}")
+        print(f"[selftest] resume identical={[r['identical'] for r in resume]} "
+              f"failure_branch={failure['pass']} alias_key={alias['key']} "
+              f"duplicate_key_check={duplicate_key['pass']}")
+        print(f"[selftest] steps_contract={steps_contract['pass']} "
+              f"failure_matrix={failure_matrix['all_passed']}")
+        print(f"[selftest] package_unchanged={unchanged} files={after['files']} "
+              f"bytes={after['bytes']} expected={expected['files']}/{expected['total_bytes']}")
+        print(f"[selftest] verdict={verdict} report={report_path}")
+        return 0 if verdict == "pass" else 1
+    finally:
+        if not args.keep_workdir:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":

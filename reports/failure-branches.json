@@ -1,0 +1,117 @@
+{
+  "branches": [
+    {
+      "id": "tool_timeout",
+      "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
+      "command": "PIPELINE_FAULT=stats_sleep python pipeline.py --case selftest/cases/case_normal.json --out %TEMP%/bohrium-failure/failure_matrix/timeout_run",
+      "timeout_seconds": 1.5,
+      "observed": {
+        "timed_out": true,
+        "timeout_seconds": 1.5,
+        "killed_result_written": false
+      },
+      "fallback": {
+        "command": "python pipeline.py --case selftest/cases/case_normal.json --out %TEMP%/bohrium-failure/failure_matrix/timeout_fallback",
+        "status": "ok"
+      },
+      "degraded_to": "kill the stalled stage, rerun without the fault; no partial timeout result is accepted",
+      "pass": true
+    },
+    {
+      "id": "missing_field",
+      "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
+      "command": "python pipeline.py --case %TEMP%/bohrium-failure/failure_matrix/missing_field/case.json --out %TEMP%/bohrium-failure/failure_matrix/missing_run",
+      "observed": {
+        "status": "failed",
+        "error_code": "E_FIELD_MISSING",
+        "failed_stage": "import",
+        "steps": [
+          [
+            "S1",
+            "failed"
+          ],
+          [
+            "S2",
+            "skipped_failed_upstream"
+          ],
+          [
+            "S3",
+            "skipped_failed_upstream"
+          ],
+          [
+            "S4",
+            "skipped_failed_upstream"
+          ],
+          [
+            "S5",
+            "skipped_failed_upstream"
+          ]
+        ]
+      },
+      "degraded_to": "status=failed, result.json written, downstream stages marked skipped_failed_upstream",
+      "pass": true
+    },
+    {
+      "id": "unit_mismatch",
+      "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
+      "command": "python pipeline.py --case %TEMP%/bohrium-failure/failure_matrix/unit_mismatch/case.json --out %TEMP%/bohrium-failure/failure_matrix/unit_run",
+      "observed": {
+        "status": "partial",
+        "degradation": {
+          "code": "E_UNIT_MISMATCH",
+          "stage": "import",
+          "action": "block_inferential_test",
+          "mismatches": [
+            {
+              "column": "value",
+              "declared": "g/L",
+              "observed": "mg/L",
+              "reason": "unit string differs"
+            }
+          ],
+          "note": "no unit conversion was attempted; descriptive statistics and the report were kept"
+        },
+        "test": "insufficient",
+        "p": null,
+        "steps": [
+          [
+            "S1",
+            "ok"
+          ],
+          [
+            "S2",
+            "ok"
+          ],
+          [
+            "S3",
+            "degraded"
+          ],
+          [
+            "S4",
+            "ok"
+          ],
+          [
+            "S5",
+            "ok"
+          ]
+        ]
+      },
+      "degraded_to": "inferential test blocked; descriptive statistics, figure and report kept; status=partial",
+      "pass": true
+    },
+    {
+      "id": "insufficient_sample",
+      "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
+      "command": "python pipeline.py --case selftest/cases/case_fault.json --out %TEMP%/bohrium-failure/failure_matrix/insufficient_run",
+      "observed": {
+        "status": "ok",
+        "test": "insufficient",
+        "p": null,
+        "effect": null
+      },
+      "degraded_to": "insufficient: no p-value, no effect size, no significance letters; descriptive statistics kept",
+      "pass": true
+    }
+  ],
+  "all_passed": true
+}

@@ -19,7 +19,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {"_t", "__pycache__", ".git", "work", "selftest/_tmp", "selftest\\_tmp"}
+SKIP_DIRS = set()
+FORBIDDEN = {"_t", "_tmp", "work", "__pycache__"}
 TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json", ".txt", ".csv", ".jsonl"}
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".pdf", ".svg", ".zip", ".xlsx", ".docx", ".png.bak"}
 MAX_FILES = 50
@@ -35,7 +36,7 @@ def iter_files(root: Path):
             continue
         relative = path.relative_to(root).as_posix()
         parts = set(relative.split("/"))
-        if parts & SKIP_DIRS or "_tmp" in parts:
+        if parts & SKIP_DIRS:
             continue
         yield path, relative
 
@@ -47,6 +48,9 @@ def scan(root: Path) -> dict:
         entry = {"path": relative, "bytes": size, "suffix": path.suffix.lower()}
         files.append(entry)
 
+        if set(relative.split("/")) & FORBIDDEN:
+            p0.append({"path": relative, "rule": "forbidden_workdir",
+                       "detail": "self-test output directory inside the package"})
         if path.is_symlink():
             p0.append({"path": relative, "rule": "symlink", "detail": "symlinks are not allowed"})
         if path.suffix.lower() in BINARY_SUFFIXES:
@@ -67,8 +71,8 @@ def scan(root: Path) -> dict:
         if BASE64_HINT.search(text.replace("\n", "")):
             p0.append({"path": relative, "rule": "base64_blob",
                        "detail": "a long base64-looking run was found"})
-        if re.search(r"[A-Za-z]:\\Users\\", text) and relative.split("/")[0] not in {"selftest"}:
-            p1.append({"path": relative, "rule": "absolute_path",
+        if re.search(r"[A-Za-z]:\\Users\\", text):
+            p0.append({"path": relative, "rule": "absolute_path",
                        "detail": "absolute Windows path baked into a deliverable"})
         if path.suffix == ".py":
             try:

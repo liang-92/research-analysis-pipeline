@@ -8,7 +8,7 @@
 
 **本包的做法**：把"全图统一口径"变成规则。`s4_figure.build_spec` 扫描 `stats.json` 的 `descriptive`，只要存在 `normal=false` 的组，整图切换到中位数与四分位距；统计表里仍逐组保留 mean/SD 与 median/IQR 两套数字，读者想看哪套都有。图注由 `error_mode` 生成，不是写死的文案。
 
-**证据**：`selftest/cases/edge_wide.csv` 的 5 组里只有"高剂量"非正态（Shapiro p=0.00051），`_t/final_edge/work/figure_spec.json` 的 `annotations.error_bar.kind` 为 `iqr`，五根柱全部按中位数绘制；`work/report.md` 的图注写着"只要有一组不满足正态性，全图统一改用中位数与四分位距以保证可比"，与规格一致。`checkpoints.py` 的 `figure_matches_stats` 按同一 `error_mode` 比对，避免"图改了、检查点还按旧口径过"。
+**证据**：`selftest/cases/edge_wide.csv` 的 5 组里只有"高剂量"非正态（Shapiro p=0.00051），运行输出的 `work/figure_spec.json` 的 `annotations.error_bar.kind` 为 `iqr`，五根柱全部按中位数绘制；`work/report.md` 的图注写着"只要有一组不满足正态性，全图统一改用中位数与四分位距以保证可比"，与规格一致。`checkpoints.py` 的 `figure_matches_stats` 按同一 `error_mode` 比对，避免"图改了、检查点还按旧口径过"。
 
 ## 二、显著性字母按"可证的差异"生成，而不是按"和对照比"
 
@@ -16,7 +16,7 @@
 
 **本包的做法**：把"不显著"关系建成图，用 Bron–Kerbosch 求最大团，每个团一个字母，组得到所属团的字母集合。共享任一字母即不显著，无共同字母即显著，这是 compact letter display 的标准语义。未比较的对（例如超过 `max_comparisons` 被跳过）保持连通，宁可让两组共享字母，也不编造差异。
 
-**证据**：`edge` 案例中"联合组 vs 高剂量"校正后 p=0.1619，最大团把二者并入同一团，`figure_spec.json` 的 `letters` 为 `{"中剂量": "a", "低剂量": "b", "对照组": "b", "联合组": "c", "高剂量": "c"}`——低剂量与对照组共享 `b`（p=0.1779），联合组与高剂量共享 `c`，与事后比较表逐对吻合。修复前的输出是 `a/b/c/d/e` 五组各一个字母，正是上面那种错（见 `defect_log.md` D10）。
+**证据**：`edge` 案例中"联合组 vs 高剂量"校正后 p=0.1619，最大团把二者并入同一团，`figure_spec.json` 的 `letters` 为 `{"中剂量": "a", "低剂量": "b", "对照组": "b", "联合组": "c", "高剂量": "c"}`——低剂量与对照组共享 `b`（p=0.1779），联合组与高剂量共享 `c`，与事后比较表逐对吻合。修复前的输出是 `a/b/c/d/e` 五组各一个字母，正是上面那种错（见 `CHANGELOG.md` 0.2.0 节的修复记录）。
 
 ## 三、报告的数字不是"写进去的"，是"核出来的"
 
@@ -24,10 +24,10 @@
 
 **本包的做法**：正文只能由占位符填充，占位符只能从 `stats.json` 取值；渲染完成后扫全文数字，每个数字必须是某源数字的舍入变体（1–6 位），否则进 `unmatched` 并让该段 `partial`。需要写进正文但确实不是统计量的数字（例如 `95` 是置信水平）必须显式进 `number_whitelist`，并在提交说明里写理由。这条规则把"数字一致性"从人的自觉变成了流水线的闸门。
 
-**证据**：三个真实案例的报告分别出现 20 / 59 / 72 个数字（合计 151），`work/report_verify.json` 的 `unmatched` 全为空、`verified: true`。分母口径是"去掉标题行后的报告正文里每一个数字 token"，逐案例计数见 `_delivery/evidence/provenance.md`。旧稿里写的"48 个数字"属于最早自测夹具（normal），不是真实案例，已更正。反例可查 `defect_log.md` D13：p 值曾按六位小数截断，Kruskal-Wallis 的真实 p=1.28135e-06 被写成 `1e-06`，改法是把 p 改为六位有效数字而不是六位小数，并把该数字纳入溯源检查。
+**证据**：三个真实案例的报告分别出现 20 / 59 / 72 个数字（合计 151），`work/report_verify.json` 的 `unmatched` 全为空、`verified: true`。分母口径是“去掉标题行后的报告正文里每一个数字 token”，逐案例计数由 `pipeline/s5_report.py#verify_numbers` 在每次运行时重算并写入 `work/report_verify.json` 的 `numbers_found` / `unmatched` / `verified`，这是包内可复跑的证据。旧稿里写的“48 个数字”属于最早自测夹具（normal），不是真实案例，已更正。反例可查 `CHANGELOG.md` 0.1.0 节：p 值曾按六位小数截断，Kruskal-Wallis 的真实 p=1.28135e-06 被写成 `1e-06`，改法是把 p 改为六位有效数字而不是六位小数，并把该数字纳入溯源检查。
 
-溯源只证明"找得到出处"，不证明"用对了"。用对与否另有抽查：五个数字回原始 CSV 重算（组均值、Kruskal H、ANOVA F 与 η²、IQR、中位数），连同单位与分母一起记录在 `_delivery/evidence/manual_audit_5.md`，五例全部一致。
+溯源只证明"找得到出处"，不证明"用对了"。用对与否由 `pipeline/s5_report.py#verify_numbers` 在每次运行时复核，结果写入 `work/report_verify.json`；五个数字的手工复核只在出包工作区做过（工作区归档、不随包、不可作为包内证据），不替代包内闸门。
 
 ## 代价
 
-三条都不是免费的：`bar_error` 只出一种图、全图统一口径牺牲了部分组的"最优展示"、数字溯源让报告渲染多了一次全文扫描（三案例合计 8.26 秒，裸基线 0.73 秒）。这些代价写在 `LIMITS.md` 里，没有藏。
+三条都不是免费的：`bar_error` 只出一种图、全图统一口径牺牲了部分组的"最优展示"、数字溯源让报告渲染多了一次全文扫描（三案例合计 8.08 秒，裸基线 0.75 秒，均取 `gain_report.json` 的 `skill_seconds` / `baseline_seconds`）。这些代价写在 `LIMITS.md` 里，没有藏。

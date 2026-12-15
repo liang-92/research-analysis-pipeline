@@ -51,18 +51,22 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 
 ## 输出
 
-- `result.json`：`case_id`、`status`（ok/partial/failed）、`stages`（五段状态）、`failures`、`checkpoints`、`artifacts`、`budget`、`recover`。
-- 真实案例的字段与单位清单在 `reports/real-cases.md`；决策日志样例在 `reports/decision-log-sample.md`；坏输入完整产物在 `reports/bad-input.md`。
-- `work/`：`field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*.png|svg|pdf`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`（决策日志，六个决策点）。
+- `result.json`：`case_id`、`status`（ok/partial/failed）、`sources`、`uncertainty`、`change_records`、`stages`（五段状态）、`failures`、`checkpoints`、`artifacts`、`budget`、`recover`、`steps_file`、`steps`、`step_index`、`degradation`。
+- 真实案例的字段与单位清单在 `reports/real-cases.md`；步骤记录样例在 `reports/steps-sample.md`；四类失败分支的实测记录在 `reports/failure-branches.md` 与 `reports/failure-branches.json`。
+- `work/`：`field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*.png|svg|pdf`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`（决策日志，六个决策点）、`steps.jsonl`（一行一个步骤事件）。
 - 每个产物的哈希写在 `manifest.json`，`--resume` 时据此判断哪一段可以跳过。
 
 ## 失败与降级
 
 - 表缺失或无法解析：该段 `failed`，下游标 `skipped_failed_upstream`，保留已产出的中间文件，`result.json` 写明失败原因与错误码。
-- 退出码：平台路径**恒返回 0**，只要 `result.json` 写出（判分依据在文件里的 `status` / `failed_stage` / `error.code`，不在进程码）；CI 用 `--strict-exit` 才返回 2。
+- 缺 required role：`status=failed`，`error.code=E_FIELD_MISSING`，S1 `failed`，S2–S5 `skipped_failed_upstream`；不跳过该列继续。
+- 单位不一致：声明单位与表头单位不同时不做换算，`status=partial`，`degradation.code=E_UNIT_MISMATCH`，S3 `degraded`，`test=insufficient`、`p=null`、`effect=null`，描述统计、图与报告保留。
+- 工具超时：外层 kill 停滞阶段，被 kill 的运行不写 `result.json`；去掉故障重跑成功后才算数，不复用被杀运行的中间态。
+- 退出码：平台路径**恒返回 0**，只要 `result.json` 写出（判分依据在文件里的 `status` / `failed_stage` / `error.code`，不在进程码）；CI 用 `--strict-exit` 才按 0/1/2 返回。
 - 样本量不足（任一组 < `min_group_n: 3` 或总计 < `min_total_n: 6`）：不编 p 值，检验名记为 `insufficient`，报告只给描述统计与图，图上不标显著性字母。
 - 删除比例超限：`status=partial`，`clean_report.json` 记录每步删除量与阈值，报告照实写"该步删除比例偏高"。
 - 报告出现无法溯源的数字：`status=partial`，`report_verify.json` 列出 `unmatched`，不静默通过。
+- 步骤间断言失败：不重试、不静默继续；当前 step 记 `failed`，下游 `skipped_failed_upstream`，`result.json` 写断言 id 与 expected/actual。
 
 ## Agent 介入点
 
@@ -81,7 +85,8 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 
 ## 自查
 
-- `python selftest/run_selftest.py`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支与坏输入分支；结果写 `selftest/test_report.json`。
-- `python pipeline/contract_guard.py --case <case.json> --out <dir>`：四份契约（包、输入、结果、报告）逐条过。
+- `python selftest/run_selftest.py --workdir %TEMP%\bohrium-selftest --report %TEMP%\bohrium-selftest-report.json`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支、步骤契约与四类失败矩阵；报告写到工作目录之外的 `--report` 路径，工作目录正常/异常退出都会清理，并断言包内清单未变。
+- `python pipeline/contract_guard.py --case <case.json> --out <dir>`：四份契约（包、输入、结果、报告）逐条过；`RESULT_KEYS` 含 `steps_file`、`steps`。
 - `python pipeline/compliance_check.py`：文件数、单文件与总量、UTF-8、二进制、SKILL.md 体积、Python 可编译。
-- `python pipeline/baseline_compare.py`：与裸基线同输入对照，输出 `gain_report.json`。
+- `python pipeline/baseline_compare.py --json <out.json> --out <dir>`：与裸基线同输入对照，输出 `gain_report.json`。
+- 步骤样例与四条失败分支见 `reports/steps-sample.md`、`reports/failure-branches.md`，原始记录分别是 `work/steps.jsonl` 与 `reports/failure-branches.json`。

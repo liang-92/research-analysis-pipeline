@@ -56,12 +56,22 @@ def run(work: Path) -> dict:
                        "method": clean_doc.get("outliers", {}).get("method"),
                        "action": clean_doc.get("outliers", {}).get("action")}))
 
-    # 3 重复已去除
+    # 3 重复已去除；重复键只在它真的被当作标识符去重时要求唯一。
+    # 长表里 sample_id 会合法地重复（每个样本有多行测量），s2_clean 会拒绝把
+    # 这种“键”当标识符去重并在 clean_report.duplicates 里标记 refused。此时
+    # 再要求 duplicate_keys==0 是检查器误判，不是数据缺陷。
+    dup_meta = clean_doc.get("duplicates") or {}
+    key_required = bool(dup_meta.get("applied"))
+    key_status = ("not_applicable" if not key else
+                  "applied" if key_required else
+                  "refused_measurement_key" if dup_meta.get("refused") else "not_checked")
     dup_keys = int(clean.duplicated(subset=[key]).sum()) if key and key in clean.columns else 0
     dup_rows = int(clean.duplicated().sum())
-    checks.append(_cp("duplicates", "重复键与重复行均已去除",
-                      dup_keys == 0 and dup_rows == 0,
+    checks.append(_cp("duplicates", "重复行已去除；重复键按标识符/测量列分流",
+                      (dup_keys == 0 or not key_required) and dup_rows == 0,
                       {"duplicate_keys_after": dup_keys, "duplicate_rows_after": dup_rows,
+                       "key_required_unique": key_required, "key_status": key_status,
+                       "key_dedupe": dup_meta,
                        "removed": led.get("drop_duplicate_rows", {}).get("detail", {}).get("duplicates_removed")}))
 
     # 4 假设校验有结论

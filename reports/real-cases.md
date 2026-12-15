@@ -61,11 +61,20 @@
 
 现在的判定在 `pipeline/s1_import.py#_alias_hit`：拉丁别名整词匹配（按非字母数字切词），CJK 别名才用子串（中文表头没有分隔符）。回归断言在 `selftest/run_selftest.py#check_alias_collision`，实测 `key = sample_id`。
 
+## 运行结果（2026-12-15）
+
+三套数据各跑一次 `pipeline.py`，`result.json`、`work/stats.json`、图与报告在同一次运行中生成。
+
+| 案例 | `status` | 检查点 | 检验 | p | 效应量 |
+| --- | --- | ---: | --- | ---: | --- |
+| concrete | ok | 7/7 | none（单组） | — | — |
+| iris | ok | 7/7 | Kruskal-Wallis | 7.449e-29 | ε²=0.874 |
+| wine | ok | 7/7 | one-way ANOVA | 3.32e-36 | η²=0.607 |
+
 ## 复跑
 
+从包根执行；`<case.json>` 由工作区提供（不随包、不可作为包内证据），输出写到包外目录：
+
 ```bash
-cd _delivery
-python build_real_cases.py
-cd ../research-analysis-pipeline
-python pipeline.py --case ../_real/cases/iris/case.json --out _t/real_iris
+python pipeline.py --case <case.json> --out <dir>
 ```

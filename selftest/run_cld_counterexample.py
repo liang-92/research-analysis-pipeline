@@ -8,11 +8,13 @@ so the honest outputs are: approximate letters plus a flag, or no letters at all
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "pipeline"))
 
 import s4_figure  # noqa: E402
@@ -26,7 +28,10 @@ POSTHOC = [
 ]
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default=None)
+    args = parser.parse_args(argv)
     approx = s4_figure.letters_from_posthoc(LEVELS, POSTHOC, "A", strategy="approximate",
                                             note="字母为近似解")
     refuse = s4_figure.letters_from_posthoc(LEVELS, POSTHOC, "A", strategy="refuse",
@@ -57,11 +62,12 @@ def main() -> int:
         "naive_control_relative": naive,
         "note": "非传递来自 A≈B、B≈C、A≠C；近似解让 A 与 C 无共同字母，同时保留 A≈B、B≈C 的共享字母",
     }
-    out = ROOT / "selftest" / "cld_counterexample.json"
+    out = Path(args.out) if args.out else ROOT / "selftest" / "cld_counterexample.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=list), encoding="utf-8")
     for key, value in checks.items():
         print(f"[cld] {key:<26} {'ok' if value else 'FAIL'}")
-    print(f"[cld] verdict={payload['verdict']} -> {out.relative_to(ROOT)}")
+    print(f"[cld] verdict={payload['verdict']} -> {out}")
     return 0 if payload["verdict"] == "pass" else 1
 
 

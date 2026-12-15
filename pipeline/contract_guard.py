@@ -22,9 +22,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-RESULT_KEYS = ["case_id", "status", "stages", "failures", "checkpoints", "artifacts", "reproduce"]
+RESULT_KEYS = ["case_id", "status", "stages", "failures", "checkpoints", "artifacts", "reproduce",
+               "sources", "uncertainty", "change_records", "steps_file", "steps"]
 STAGE_NAMES = ["import", "clean", "stats", "figure", "report"]
-STAGE_STATES = {"ok", "failed", "skipped_failed_upstream", "partial", "skipped"}
+STAGE_STATES = {"ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"}
 
 
 def _read_json(path: Path) -> dict:
@@ -110,8 +111,8 @@ def check_result(out: Path) -> dict:
     checkpoint = payload.get("checkpoints") or {}
     if status == "ok" and checkpoint.get("verdict") != "pass":
         problems.append("status is ok while checkpoints did not pass")
-    if status in {"partial", "failed"} and not (payload.get("failures") or {}):
-        problems.append(f"status is {status} but failures is empty — the reason must be recorded")
+    if status in {"partial", "failed"} and not ((payload.get("failures") or {}) or payload.get("degradation")):
+        problems.append(f"status is {status} but failures/degradation is empty — the reason must be recorded")
     for name, raw in (payload.get("artifacts") or {}).items():
         if not Path(raw).exists():
             problems.append(f"artifact {name} points at a missing file: {raw}")

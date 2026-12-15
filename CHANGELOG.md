@@ -1,5 +1,70 @@
 # 变更记录
 
+## 0.2.3 — 2026-12-15
+
+v0.8.3：修 `duplicates` 检查器误判，并补齐 result 契约字段。
+
+- `pipeline/s2_clean.py`：在 `clean_report.json#duplicates` 记录 `attempted / applied / refused`；长表重复 `sample_id` 仍拒绝去重，但不再被当成数据缺陷。
+- `pipeline/checkpoints.py`：只有 `duplicates.applied=true` 时才要求键唯一；`refused_measurement_key` 时检查重复行与账本，不再误报 `failed=['duplicates']`。
+- `result.json`：新增 `sources`、`uncertainty`、`change_records`；失败路径也保留字段。
+- `selftest/run_selftest.py`：新增重复键长表用例，断言 `refused=true` 且 `checkpoints.verdict=pass`、`status=ok`。
+
+## 0.2.2 — 2026-12-15
+
+v0.8.2 文档口径修订：只改文档，不新增文件，仍 50 个。
+
+- `innovation.md`：数字闸门的证据改为包内 `pipeline/s5_report.py#verify_numbers` 与运行时生成的 `work/report_verify.json`；删除工作区审计表路径，工作区手工复核明确“不随包、不可作为包内证据”。
+- `reports/real-cases.md`：删除工作区构建命令，复跑改为从包根执行 `python pipeline.py --case <case.json> --out <dir>`。
+- `README.md`：文件数改为 50/50 顶格；基线对照改为十项自建检查表的项数口径（1/10 → 10/10，人工返修 9→0）。
+- `SUBMISSION.md`、`RUBRIC.md`：移除加权总分叙述，统一为十项检查表的项数口径，并注明“包内自建检查表折算，不是平台评分，也不预测平台分数”。
+
+## 0.2.1 — 2026-12-15
+
+v0.8.1 返修：自测不再污染包体，失败分支命令改为包外可复跑。
+
+- `selftest/run_selftest.py`：全部运行产物写入 `--workdir`（默认 `tempfile.mkdtemp`），报告写到工作目录之外的 `--report`；`finally` 在正常/异常退出时清理工作目录，仅 `--keep-workdir` 保留；结束前用完整文件遍历对照 `compliance.json` 的冻结文件数与总字节，`package_unchanged` 不一致直接判 fail。
+- `selftest/run_selftest.py`：子进程注入 `PYTHONDONTWRITEBYTECODE=1`，并设置 `sys.dont_write_bytecode`；不再产生 `_t`、`_tmp`、`work`、`__pycache__`。
+- `pipeline/compliance_check.py`：取消 `_tmp` 跳过，`_t`/`_tmp`/`work`/`__pycache__` 命中即 P0 `forbidden_workdir`；绝对路径同样 P0。
+- `selftest/make_fixtures.py`：在包外生成 `missing_field` 与 `unit_mismatch` 夹具；`reports/failure-branches.json` 的 `prepare` 与四条命令统一使用 `%TEMP%/bohrium-failure`，超时分支单独给出 `timeout_seconds`，不再把说明文字塞进 command。
+- `reports/failure-branches.md`：改成“先生成夹具、再逐条复跑”的两段式命令；超时/样本不足使用包内原始夹具。
+- 刷新 `compliance.json`：files / total_bytes / total_kb 由脚本按实际文件重算，不手填。
+
+### 实测
+
+- 自测正常退出后包内仍 50 文件，字节等于冻结值；工作目录已清理。
+- 失败矩阵四条 `pass=true`、`all_passed=true`；缺字段、单位不一致、超时、样本不足均按降级路径落盘。
+
+## 0.2.0 — 2026-12-15
+
+第二轮返修：按第一轮平台实测 72.67 补结构，重点是可复核的步骤记录与真实失败分支。
+
+### 新增
+
+- `pipeline/common.py#StepRecorder`：每次运行写 `work/steps.jsonl`，一个 stage 一个 step，字段含 `step_id`、`parent_step`、`stage`、`tool`、`status`、`attempts`、`inputs`、`outputs`、`assertions`、`error`、`fallback`、时间戳。
+- `pipeline.py`：S1–S5 五步、`--retries` 默认 1；`result.json` 增加 `steps_file`、`steps`、`step_index`；`artifacts` 增加 `steps`。
+- 步骤间断言 19 条：I1–I5、C1–C3、S1–S4、F1–F4、R1–R3；数量级或单位不通过就停，下游标 `skipped_failed_upstream`。
+- `pipeline/s1_import.py#check_units`：读 `case.json#expected_units` 与表头单位比对，不做换算；不一致写 `unit_check`，`s3_stats.py` 强制 `test=insufficient`，`status=partial`，`degradation.code=E_UNIT_MISMATCH`。
+- `reports/failure-branches.json` + `reports/failure-branches.md`：四条实测分支（tool_timeout、missing_field、unit_mismatch、insufficient_sample），全部 `pass`。
+- `reports/steps-sample.md`：`case_normal` 五步轨迹与 S3 原样记录。
+- `selftest/make_fixtures.py`：在包外生成 `missing_field` 与 `unit_mismatch` 夹具；`run_selftest.py` 改为 `--workdir` 默认系统临时目录，正常/异常退出都清理，并在报告中断言包内清单未变。
+- `RUBRIC.md`：五维逐行矩阵，增益按十项自建检查表项数计（裸基线 1/10、本包 10/10，人工返修 9→0），不写平台评分；GitHub 5 分明确未覆盖。
+
+### 变更
+
+- `selftest/run_selftest.py`：新增 `check_steps_contract` 与 `check_failure_matrix`，结果并入 `verdict`。
+- `pipeline/contract_guard.py`：`RESULT_KEYS` 增加 `steps_file`、`steps`；`STAGE_STATES` 增加 `degraded`、`skipped_resume`；`partial/failed` 允许 `degradation` 作为原因。
+- **文件改名，保持 50 个上限**：`reports/bad-input-result.json` → `reports/failure-branches.json`；`reports/bad-input.md` → `reports/failure-branches.md`；`reports/decision-log-sample.md` → `reports/steps-sample.md`；`defect_log.md` → `RUBRIC.md`。旧的 `reports/skill-gain.json` 取数后删除，数字写入 `RUBRIC.md`。
+- `SUBMISSION.md` 更新到 v0.8；`SKILL.md` 补 steps、单位阻断、超时与失败分支说明，仍 ≤8 KB。
+- 旧文提到 `defect_log.md` 的句子改为指向本节与 `CHANGELOG.md` 的修复记录。
+
+### 实测
+
+- 正常案例：`status=ok`，5 个 step，S1 5/5、S2 3/3、S3 4/4、S4 4/4、S5 3/3。
+- 单位不一致：`status=partial`，S3 `degraded`，`test=insufficient`，`p=null`，`effect=null`。
+- 缺字段：`status=failed`，`E_FIELD_MISSING`，S1 failed，S2–S5 `skipped_failed_upstream`。
+- 重试：`PIPELINE_FAULT=clean_once` + `--retries 1`，S2 `attempts=2`，第一次失败、第二次 ok，整体 `status=ok`。
+- 全量自测：`verdict=pass`；三案例×三轮哈希一致；resume 两组 `identical=True`；`failure_branch=True`；`alias_key=sample_id`；`steps_contract=True`；`failure_matrix=True`。
+
 ## 0.1.2 — 2026-12-14
 
 证据侧文件去机器路径。只改证据生成，不改流水线语义。
@@ -33,7 +98,7 @@
 ### 实测
 
 - 三案例 × 三轮哈希一致；续跑两次逐字节相同；坏输入 `status=failed`、`exit=0`、`--strict-exit` 时 `exit=2`。
-- 客观四项：要素 26/26 vs 3/24、溯源 151/151 vs 0/57、一致 23/23 vs 0/3、可复跑 6/6 vs 6/6（持平）。
+- 出包工作区的 `objective_gain.py`（不随包、不可作为包内证据）记录客观四项：要素 26/26 vs 3/24、溯源 151/151 vs 0/57、一致 23/23 vs 0/3、可复跑 6/6 vs 6/6（持平）；包内证据以 `gain_report.json` 的逐项布尔为准。
 - 文件数 49、合计 241.2 KB、SKILL.md 6.3 KB。
 
 ## 0.1.0 — 2026-12-14
@@ -52,7 +117,7 @@
 - `contract_guard.py` 四份契约；`compliance_check.py` 打包扫描；`baseline_compare.py` 十项检查单对照。
 - `selftest/run_selftest.py`：三案例 × 三轮哈希比对 + 续跑分支 + 坏输入分支，输出 `test_report.json`。
 
-### 修复（详见 `defect_log.md`）
+### 修复（记录见本文件 0.1.0 节与 0.2.0 节）
 
 - 报告模板多行标量写法非法导致解析失败（P0）。
 - `case.json` 内相对路径未按 case 目录解析（P0）。

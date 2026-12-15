@@ -16,6 +16,8 @@ Behaviour that matters for grading:
 from __future__ import annotations
 
 import argparse
+import csv
+import json
 import os
 import sys
 import time
@@ -24,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "pipeline"))
 
-from common import RULES, read_json, sha256, stage_done, write_json  # noqa: E402
+from common import RULES, StepRecorder, read_json, sha256, stage_done, write_json  # noqa: E402
 import checkpoints as cp  # noqa: E402
 import s1_import  # noqa: E402
 import s2_clean  # noqa: E402
@@ -44,6 +46,250 @@ EXPECTED = {
 
 def _expected_paths(work: Path, stage: str) -> list[Path]:
     return [Path(work) / name for name in EXPECTED[stage]]
+
+
+class StepAssertionError(RuntimeError):
+    """A step produced a number the next step cannot safely consume."""
+
+
+def _count_csv(path: Path) -> int:
+    with open(path, "r", encoding="utf-8", newline="") as handle:
+        return max(sum(1 for _ in csv.reader(handle)) - 1, 0)
+
+
+def _assertion(check_id: str, ok: bool, expected, actual, note: str = "") -> dict:
+    return {"id": check_id, "ok": bool(ok), "expected": expected, "actual": actual, "note": note}
+
+
+def _unit_check(work: Path) -> dict:
+    field_map = read_json(work / "field_map.json") if (work / "field_map.json").exists() else {}
+    return field_map.get("unit_check") or {"ok": True, "checked": [], "mismatches": []}
+
+
+def _assertions(stage: str, work: Path) -> list[dict]:
+    """Cross-check the quantity each stage hands to the next.
+
+    These are deliberately about the *handoff*, not about internal correctness:
+    rows written must equal rows announced, n in the figure must equal n in the
+    statistics, and a unit mismatch must have stopped the test rather than being
+    silently averaged away.
+    """
+    checks: list[dict] = []
+    if stage == "import":
+        report = read_json(work / "import_report.json")
+        field_map = read_json(work / "field_map.json")
+        rows = _count_csv(work / "imported.csv")
+        checks.append(_assertion("I1", report.get("rows_out") == rows,
+                                 report.get("rows_out"), rows, "import_report.rows_out vs imported.csv"))
+        checks.append(_assertion("I2", bool(field_map.get("every_column_accounted")),
+                                 True, field_map.get("every_column_accounted"),
+                                 "field_map.every_column_accounted"))
+        roles = field_map.get("roles") or {}
+        checks.append(_assertion("I3", bool(roles.get("outcome")),
+                                 True, bool(roles.get("outcome")), "outcome role assigned"))
+        if roles.get("group"):
+            levels = (report.get("levels") or {}).get(roles["group"]) or []
+            checks.append(_assertion("I4", len(levels) >= 2, ">=2 levels", len(levels),
+                                     "group levels carried to later stages"))
+        checks.append(_assertion("I5", "unit_check" in field_map, True, "unit_check" in field_map,
+                                 "unit policy recorded even when no units were declared"))
+    elif stage == "clean":
+        report = read_json(work / "clean_report.json")
+        imported = _count_csv(work / "imported.csv")
+        clean_rows = _count_csv(work / "clean.csv")
+        checks.append(_assertion("C1", (report.get("before") or {}).get("rows") == imported,
+                                 imported, (report.get("before") or {}).get("rows"),
+                                 "clean_report.before.rows vs imported.csv"))
+        checks.append(_assertion("C2", (report.get("after") or {}).get("rows") == clean_rows,
+                                 clean_rows, (report.get("after") or {}).get("rows"),
+                                 "clean_report.after.rows vs clean.csv"))
+        import_report = read_json(work / "import_report.json")
+        group = (report.get("group") or None)
+        if group:
+            before_levels = set((import_report.get("levels") or {}).get(group) or [])
+            after_levels = set(report.get("levels") or [])
+            checks.append(_assertion("C3", before_levels == after_levels, sorted(before_levels),
+                                     sorted(after_levels), "group levels preserved across cleaning"))
+    elif stage == "stats":
+        stats_doc = read_json(work / "stats.json")
+        structure = stats_doc.get("structure") or {}
+        clean_rows = _count_csv(work / "clean.csv")
+        checks.append(_assertion("S1", structure.get("n_rows") == clean_rows,
+                                 clean_rows, structure.get("n_rows"), "stats.structure.n_rows vs clean.csv"))
+        import pandas as pd  # local import keeps the CLI startup light
+        frame = pd.read_csv(work / "clean.csv")
+        outcome = stats_doc.get("outcome_field")
+        nonmissing = int(frame[outcome].notna().sum()) if outcome in frame.columns else 0
+        counts_sum = sum((structure.get("counts") or {}).values())
+        checks.append(_assertion("S2", counts_sum == nonmissing, nonmissing, counts_sum,
+                                 "sum of per-level counts vs non-missing outcome rows"))
+        desc_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
+        checks.append(_assertion("S3", desc_n == counts_sum, counts_sum, desc_n,
+                                 "descriptive n sum vs structure counts"))
+        test = stats_doc.get("test") or {}
+        p = test.get("p")
+        checks.append(_assertion("S4", p is None or 0.0 <= float(p) <= 1.0,
+                                 "p in [0,1] or null", p, "p-value range"))
+        unit = stats_doc.get("unit_check") or {}
+        if unit.get("ok", True) is False:
+            checks.append(_assertion("S5", test.get("name") == "insufficient" and test.get("effect") is None,
+                                     "insufficient with no effect", test,
+                                     "unit mismatch blocks the inferential test"))
+    elif stage == "figure":
+        stats_doc = read_json(work / "stats.json")
+        spec = read_json(work / "figure_spec.json")
+        meta = read_json(work / "figure_report.json")
+        checks.append(_assertion("F1", (spec.get("provenance") or {}).get("descriptive_rows") == len(
+            stats_doc.get("descriptive") or []), len(stats_doc.get("descriptive") or []),
+            (spec.get("provenance") or {}).get("descriptive_rows"), "figure spec rows vs stats rows"))
+        spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
+        stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
+        checks.append(_assertion("F2", spec_n == stats_n, stats_n, spec_n, "figure n sum vs stats n sum"))
+        primary = meta.get("primary_figure")
+        checks.append(_assertion("F3", bool(primary) and Path(primary).exists(), "existing raster", primary,
+                                 "figure_report.primary_figure"))
+        formats = {item.get("format") for item in (meta.get("figure") or {}).get("files", [])}
+        checks.append(_assertion("F4", {"pdf", "svg"} <= formats, ["pdf", "svg"], sorted(formats),
+                                 "editable vector formats present"))
+    elif stage == "report":
+        verify = read_json(work / "report_verify.json")
+        report = work / "report.md"
+        checks.append(_assertion("R1", report.exists() and report.stat().st_size > 0, "non-empty report",
+                                 report.exists() and report.stat().st_size, "work/report.md"))
+        checks.append(_assertion("R2", bool(verify.get("verified")), True, verify.get("verified"),
+                                 "every number traceable to stats/clean/import"))
+        checks.append(_assertion("R3", int(verify.get("numbers_found") or 0) > 0, ">0 numbers",
+                                 verify.get("numbers_found"), "report number count"))
+    return checks
+
+
+def _fault(stage: str, attempt: int) -> None:
+    """Test-only fault injection; unset in normal runs.
+
+    The self-test uses this to prove the retry and timeout branches actually
+    execute, rather than asserting that they would work if they did.
+    """
+    fault = os.environ.get("PIPELINE_FAULT", "")
+    if fault == f"{stage}_once" and attempt == 1:
+        raise RuntimeError(f"injected transient failure in {stage} (attempt 1)")
+    if fault == f"{stage}_always":
+        raise RuntimeError(f"injected permanent failure in {stage}")
+    if fault == "stats_sleep" and stage == "stats":
+        time.sleep(8)
+
+
+def _outputs(stage: str, work: Path) -> list[dict]:
+    out = []
+    for path in _expected_paths(work, stage):
+        if path.exists():
+            out.append({"path": str(path), "bytes": path.stat().st_size, "sha256": sha256(path)})
+    return out
+
+
+def _inputs(stage: str, work: Path, tables: list[Path]) -> list[dict]:
+    upstream = {
+        "clean": ["imported.csv"],
+        "stats": ["clean.csv"],
+        "figure": ["stats.json"],
+        "report": ["stats.json", "clean_report.json", "import_report.json", "figure_spec.json"],
+    }
+    paths = list(tables) if stage == "import" else [work / name for name in upstream.get(stage, [])]
+    return [{"path": str(path)} for path in paths if Path(path).exists()]
+
+
+def _step_status(stage: str, work: Path) -> str:
+    if stage == "stats" and _unit_check(work).get("ok", True) is False:
+        return "degraded"
+    return "ok"
+
+
+def _execute_step(recorder: StepRecorder, step_id: str, stage: str, case: dict, tables: list[Path],
+                  work: Path, profile: str, retries: int, parent: str | None) -> tuple[str, dict | None]:
+    started_at, started = StepRecorder.now(), time.time()
+    attempts = []
+    last_assertions: list[dict] = []
+    for attempt in range(1, retries + 2):
+        attempt_started = time.time()
+        try:
+            _fault(stage, attempt)
+            run_stage(stage, case, tables, work, profile)
+            assertions = _assertions(stage, work)
+            last_assertions = assertions
+            bad = [item for item in assertions if not item["ok"]]
+            attempts.append({"attempt": attempt, "status": "assert_failed" if bad else "ok",
+                             "seconds": round(time.time() - attempt_started, 3),
+                             "error": None if not bad else "; ".join(
+                                 f"{item['id']} expected {item['expected']} got {item['actual']}"
+                                 for item in bad)})
+            if bad:
+                raise StepAssertionError("; ".join(
+                    f"{item['id']} expected {item['expected']} got {item['actual']}" for item in bad))
+            status = _step_status(stage, work)
+            recorder.add({
+                "step_id": step_id, "parent_step": parent, "stage": stage,
+                "tool": f"pipeline/{stage}", "status": status, "attempts": attempts,
+                "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
+                "assertions": assertions, "error": None,
+                "fallback": ("inferential test blocked by unit mismatch; descriptive/report path kept"
+                             if status == "degraded" else None),
+                "started_at": started_at, "ended_at": StepRecorder.now(),
+                "seconds": round(time.time() - started, 3),
+            })
+            return status, None
+        except StepAssertionError as exc:
+            attempts[-1]["status"] = "assert_failed"
+            attempts[-1]["error"] = str(exc)
+            error = {"code": "E_STEP_ASSERT", "stage": stage, "message": str(exc)}
+            recorder.add({
+                "step_id": step_id, "parent_step": parent, "stage": stage,
+                "tool": f"pipeline/{stage}", "status": "failed", "attempts": attempts,
+                "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
+                "assertions": last_assertions, "error": error,
+                "fallback": "stopped before downstream; partial products kept",
+                "started_at": started_at, "ended_at": StepRecorder.now(),
+                "seconds": round(time.time() - started, 3),
+            })
+            return "failed", error
+        except SystemExit as exc:
+            attempts.append({"attempt": attempt, "status": "failed",
+                             "seconds": round(time.time() - attempt_started, 3),
+                             "error": f"SystemExit {exc.code}"})
+            error = {"code": "E_STAGE_ABORT", "stage": stage, "message": f"SystemExit {exc.code}"}
+            recorder.add({
+                "step_id": step_id, "parent_step": parent, "stage": stage,
+                "tool": f"pipeline/{stage}", "status": "failed", "attempts": attempts,
+                "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
+                "assertions": [], "error": error, "fallback": "downstream stages skipped",
+                "started_at": started_at, "ended_at": StepRecorder.now(),
+                "seconds": round(time.time() - started, 3),
+            })
+            return "failed", error
+        except Exception as exc:  # noqa: BLE001 - stage failure must still be recorded
+            attempts.append({"attempt": attempt, "status": "failed",
+                             "seconds": round(time.time() - attempt_started, 3),
+                             "error": f"{type(exc).__name__}: {exc}"})
+            if attempt <= retries:
+                continue
+            error = {"code": _error_code(exc, str(exc)), "stage": stage,
+                     "message": f"{type(exc).__name__}: {exc}"}
+            recorder.add({
+                "step_id": step_id, "parent_step": parent, "stage": stage,
+                "tool": f"pipeline/{stage}", "status": "failed", "attempts": attempts,
+                "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
+                "assertions": [], "error": error,
+                "fallback": "downstream stages skipped; partial products kept",
+                "started_at": started_at, "ended_at": StepRecorder.now(),
+                "seconds": round(time.time() - started, 3),
+            })
+            return "failed", error
+    return "failed", {"code": "E_STAGE_FAILED", "stage": stage, "message": "no attempt completed"}
+
+
+def _attach_steps(payload: dict, recorder: StepRecorder) -> dict:
+    payload["steps_file"] = "work/steps.jsonl"
+    payload["steps"] = recorder.summary()
+    payload["step_index"] = recorder.by_stage()
+    return payload
 
 
 def run_stage(stage: str, case: dict, tables: list[Path], work: Path, profile: str) -> dict:
@@ -75,16 +321,73 @@ def _error_code(exc: BaseException | None, message: str = "") -> str:
     return "E_STAGE_FAILED"
 
 
+def _source_records(tables: list[Path], case_path: Path | None) -> list[dict]:
+    """Input tables and case file actually read, with hashes for re-checking."""
+    records = []
+    for kind, path in (("case", case_path), *[("table", table) for table in tables]):
+        if path is None or not Path(path).exists():
+            continue
+        blob = Path(path).read_bytes()
+        records.append({"kind": kind, "path": str(path), "bytes": len(blob),
+                        "sha256": sha256(Path(path))})
+    return records
+
+
+def _change_records(work: Path) -> list[dict]:
+    """One record per cleaning rule that changed the table, plus row counts."""
+    report = read_json(work / "clean_report.json") if (work / "clean_report.json").exists() else {}
+    records = []
+    for row in report.get("ledger", []):
+        records.append({
+            "step": row.get("rule"),
+            "rows_before": row.get("rows_before"),
+            "rows_after": row.get("rows_after"),
+            "rows_removed": row.get("rows_removed"),
+            "detail": row.get("detail"),
+        })
+    return records
+
+
+def _uncertainty_records(work: Path, status: str, checkpoint_doc: dict) -> list[dict]:
+    """Honest limits a reader must know before reusing the result."""
+    records = []
+    if status == "partial":
+        records.append({"code": "partial", "detail": "at least one stage or checkpoint did not pass"})
+    if checkpoint_doc.get("verdict") not in (None, "pass", "not_run"):
+        records.append({"code": "checkpoint_failed", "failed": checkpoint_doc.get("failed", [])})
+    unit = _unit_check(work)
+    if unit.get("ok", True) is False:
+        records.append({"code": "unit_mismatch", "detail": unit.get("mismatches", []),
+                        "action": "inferential test blocked; descriptive path kept"})
+    clean = read_json(work / "clean_report.json") if (work / "clean_report.json").exists() else {}
+    dup = clean.get("duplicates") or {}
+    if dup.get("refused"):
+        records.append({"code": "repeated_measurement_key", "key": dup.get("key"),
+                        "would_remove": dup.get("would_remove"),
+                        "detail": "key repeats too often to be an identifier; kept as a "
+                                  "measurement column, not deduplicated"})
+    if (clean.get("drop_fraction") or 0) > 0.1:
+        records.append({"code": "high_drop_fraction", "value": clean.get("drop_fraction"),
+                        "detail": "review cleaning ledger before reusing"})
+    stats = read_json(work / "stats.json") if (work / "stats.json").exists() else {}
+    if (stats.get("test") or {}).get("name") == "insufficient":
+        records.append({"code": "insufficient_sample",
+                        "detail": "no p-value or effect size; descriptive statistics only"})
+    return records
+
+
 def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_doc: dict,
                      artifacts: dict, started: float, args, rules: list[str],
                      failed_stage: str | None = None, error: dict | None = None,
-                     stage_runs: int = 0) -> dict:
+                     stage_runs: int = 0, sources: list[dict] | None = None,
+                     change_records: list[dict] | None = None,
+                     uncertainty: list[dict] | None = None) -> dict:
     """The one shape written on every path, success or failure.
 
     The platform reads result.json to score the run; a run that dies without
     writing it scores zero no matter how good the failure handling was.
     """
-    completed = [name for name, state in statuses.items() if state in ("ok", "skipped_done")]
+    completed = [name for name, state in statuses.items() if state in ("ok", "skipped_done", "degraded")]
     skipped = [name for name, state in statuses.items() if state.startswith("skipped")]
     failed = [name for name, state in statuses.items() if state == "failed"]
     wall = round(time.time() - started, 2)
@@ -106,12 +409,16 @@ def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_do
         "completed": completed,
         "skipped": skipped,
         "failures": failures,
+        "sources": sources or [],
+        "uncertainty": uncertainty or [],
+        "change_records": change_records or [],
         "checkpoints": {"verdict": checkpoint_doc.get("verdict"),
                         "passed": checkpoint_doc.get("checkpoints_passed"),
                         "total": checkpoint_doc.get("checkpoints_total"),
                         "failed": checkpoint_doc.get("failed", [])},
         "artifacts": artifacts,
         "budget": {"wall_seconds": wall, "stage_runs": stage_runs, "model_requests": 0,
+                   "tokens_per_response": 0,
                    "hard_limits": {"requests": 64, "seconds": 900, "tokens": 16384},
                    "note": "the chain itself makes no model calls; model decisions are listed in "
                            "work/decisions.json and can be overridden through case.json#overrides"},
@@ -283,6 +590,8 @@ def main(argv=None) -> int:
     ap.add_argument("--strict-exit", action="store_true",
                     help="return 2 when status=failed (CI use); the platform path returns 0")
     ap.add_argument("--profile", default="single_column")
+    ap.add_argument("--retries", type=int, default=1,
+                    help="retries for a transient stage failure (0 disables; assertions never retry)")
     args = ap.parse_args(argv)
 
     started = time.time()
@@ -291,18 +600,43 @@ def main(argv=None) -> int:
     work = outdir / "work"
     work.mkdir(parents=True, exist_ok=True)
     case_path = Path(args.case) if args.case else None
-    case = s1_import.load_case(case_path)
+    try:
+        case = s1_import.load_case(case_path)
+    except Exception as exc:  # noqa: BLE001 - a broken case.json still gets a result
+        case = {}
+        recorder = StepRecorder(work, case_path.stem if case_path else "case")
+        error = {"code": "E_CASE_JSON", "stage": "import", "message": f"{type(exc).__name__}: {exc}"}
+        recorder.add({"step_id": "S1", "stage": "import", "tool": "pipeline/import", "status": "failed",
+                      "attempts": [{"attempt": 1, "status": "failed", "error": error["message"]}],
+                      "inputs": [{"path": str(case_path)}] if case_path else [], "outputs": [],
+                      "assertions": [], "error": error, "fallback": "no stage ran",
+                      "started_at": StepRecorder.now(), "ended_at": StepRecorder.now(), "seconds": 0})
+        statuses = {stage: "skipped_failed_upstream" for stage in STAGES}
+        statuses["import"] = "failed"
+        payload = _result_document("case", statuses, {"import": error["message"]}, {}, {}, started, args, rules,
+                                   failed_stage="import", error=error)
+        _attach_steps(payload, recorder)
+        _write_result(outdir, payload)
+        print(f"case rejected: {exc}", file=sys.stderr)
+        return _exit_code(payload, args)
     case_id = case.get("case_id", case_path.stem if case_path else "case")
+    recorder = StepRecorder(work, case_id)
 
     try:
         tables = s1_import.case_tables(case, args.table, case_path.parent if case_path else None)
     except Exception as exc:  # noqa: BLE001 - the input error must still produce result.json
         statuses = {stage: "skipped_failed_upstream" for stage in STAGES}
         statuses["import"] = "failed"
-        payload = _result_document(case_id, statuses, {"import": f"{type(exc).__name__}: {exc}"}, {},
-                                   {}, started, args, rules, failed_stage="import",
-                                   error={"code": _error_code(exc), "stage": "import",
-                                          "message": f"{type(exc).__name__}: {exc}"})
+        error = {"code": _error_code(exc), "stage": "import",
+                 "message": f"{type(exc).__name__}: {exc}"}
+        recorder.add({"step_id": "S1", "stage": "import", "tool": "pipeline/import", "status": "failed",
+                      "attempts": [{"attempt": 1, "status": "failed", "error": error["message"]}],
+                      "inputs": [], "outputs": [], "assertions": [], "error": error,
+                      "fallback": "no table was read", "started_at": StepRecorder.now(),
+                      "ended_at": StepRecorder.now(), "seconds": 0})
+        payload = _result_document(case_id, statuses, {"import": error["message"]}, {}, {}, started, args, rules,
+                                   failed_stage="import", error=error)
+        _attach_steps(payload, recorder)
         _write_result(outdir, payload)
         print(f"input rejected: {exc}", file=sys.stderr)
         return _exit_code(payload, args)
@@ -310,10 +644,16 @@ def main(argv=None) -> int:
     if not tables:
         statuses = {stage: "skipped_failed_upstream" for stage in STAGES}
         statuses["import"] = "failed"
+        error = {"code": "E_NO_TABLE", "stage": "input",
+                 "message": "no table supplied: pass --table or a case.json with tables[]"}
+        recorder.add({"step_id": "S1", "stage": "import", "tool": "pipeline/import", "status": "failed",
+                      "attempts": [{"attempt": 1, "status": "failed", "error": error["message"]}],
+                      "inputs": [], "outputs": [], "assertions": [], "error": error,
+                      "fallback": "no table was read", "started_at": StepRecorder.now(),
+                      "ended_at": StepRecorder.now(), "seconds": 0})
         payload = _result_document(case_id, statuses, {}, {}, {}, started, args, rules,
-                                   failed_stage="input",
-                                   error={"code": "E_NO_TABLE", "stage": "input",
-                                          "message": "no table supplied: pass --table or a case.json with tables[]"})
+                                   failed_stage="input", error=error)
+        _attach_steps(payload, recorder)
         _write_result(outdir, payload)
         print("no table supplied: pass --table or a case.json with tables[]", file=sys.stderr)
         return _exit_code(payload, args)
@@ -324,44 +664,51 @@ def main(argv=None) -> int:
     error = None
     failed_stage = None
     stage_runs = 0
+    parent = None
 
     for stage in plan:
+        step_id = f"S{len(recorder.records) + 1}"
         if args.resume and stage_done(work, stage, _expected_paths(work, stage)):
             statuses[stage] = "skipped_done"
+            recorder.add({"step_id": step_id, "parent_step": parent, "stage": stage,
+                          "tool": f"pipeline/{stage}", "status": "skipped_resume",
+                          "attempts": [], "inputs": _inputs(stage, work, tables),
+                          "outputs": _outputs(stage, work), "assertions": [], "error": None,
+                          "fallback": None, "started_at": StepRecorder.now(),
+                          "ended_at": StepRecorder.now(), "seconds": 0})
+            parent = step_id
             print(f"[{stage}] already done, outputs intact — skipped")
             continue
         t0 = time.time()
+        status, step_error = _execute_step(recorder, step_id, stage, case, tables, work, args.profile,
+                                           max(0, args.retries), parent)
         stage_runs += 1
-        try:
-            run_stage(stage, case, tables, work, args.profile)
-            statuses[stage] = "ok"
-        except SystemExit as exc:  # stage signalled a hard stop
+        parent = step_id
+        if status == "failed":
             statuses[stage] = "failed"
-            failures[stage] = f"SystemExit {exc.code}"
+            failures[stage] = (step_error or {}).get("message", "stage failed")
             failed_stage = stage
-            error = {"code": "E_STAGE_ABORT", "stage": stage, "message": failures[stage]}
-            print(f"[{stage}] failed (exit {exc.code})")
-            break
-        except Exception as exc:  # noqa: BLE001 - a stage failure must not lose the run
-            statuses[stage] = "failed"
-            failures[stage] = f"{type(exc).__name__}: {exc}"
-            failed_stage = stage
-            error = {"code": _error_code(exc), "stage": stage, "message": failures[stage]}
+            error = step_error
             print(f"[{stage}] failed: {failures[stage]}")
             if os.environ.get("PIPELINE_DEBUG"):
                 traceback.print_exc(limit=3)
             break
-        finally:
-            statuses.setdefault(stage, "unknown")
+        statuses[stage] = status
         print(f"[{stage}] {round(time.time() - t0, 2)}s")
 
     ran = list(statuses)
     downstream = [s for s in plan if s not in ran]
     for stage in downstream:
         statuses[stage] = "skipped_failed_upstream"
+        recorder.add({"step_id": f"S{len(recorder.records) + 1}", "parent_step": parent, "stage": stage,
+                      "tool": f"pipeline/{stage}", "status": "skipped_failed_upstream",
+                      "attempts": [], "inputs": [], "outputs": [], "assertions": [], "error": None,
+                      "fallback": "upstream failed", "started_at": StepRecorder.now(),
+                      "ended_at": StepRecorder.now(), "seconds": 0})
 
     checkpoint_doc = {"verdict": "not_run", "checks": [], "failed": []}
-    if all(statuses.get(s) in ("ok", "skipped_done") for s in STAGES if s in plan) and Path(work / "manifest.json").exists():
+    if all(statuses.get(s) in ("ok", "skipped_done", "degraded") for s in STAGES if s in plan) \
+            and Path(work / "manifest.json").exists():
         try:
             checkpoint_doc = cp.run(work)
         except Exception as exc:  # noqa: BLE001
@@ -377,10 +724,24 @@ def main(argv=None) -> int:
         "manifest": str(work / "manifest.json"),
         "checkpoints": str(work / "checkpoints.json"),
         "field_map": str(work / "field_map.json"),
+        "steps": str(work / "steps.jsonl"),
     }
     artifacts = {name: path for name, path in artifacts.items() if path and Path(path).exists()}
     result = _result_document(case_id, statuses, failures, checkpoint_doc, artifacts, started, args,
-                              rules, failed_stage=failed_stage, error=error, stage_runs=stage_runs)
+                              rules, failed_stage=failed_stage, error=error, stage_runs=stage_runs,
+                              sources=_source_records(tables, case_path),
+                              change_records=_change_records(work))
+    result["uncertainty"] = _uncertainty_records(work, result["status"], checkpoint_doc)
+    unit = _unit_check(work)
+    if not unit.get("ok", True):
+        result["status"] = "partial"
+        result["degradation"] = {
+            "code": "E_UNIT_MISMATCH",
+            "stage": "import",
+            "action": "block_inferential_test",
+            "mismatches": unit.get("mismatches", []),
+            "note": "no unit conversion was attempted; descriptive statistics and the report were kept",
+        }
     result["artifacts_present"] = sorted(name for name, path in artifacts.items() if Path(path).exists())
     if result["status"] == "failed" and failed_stage:
         result["recover"] = [
@@ -388,6 +749,7 @@ def main(argv=None) -> int:
             "若是字段识别错误，在 case.json#overrides 里显式指定 outcome/group 后重跑",
             "若是样本不足，接受 insufficient 结论；不要重跑期待不同结果",
         ]
+    _attach_steps(result, recorder)
     _write_result(outdir, result)
     write_json(work / "decisions.json", _decision_log(work, case_id, result))
     _refresh_hash(work, "import", work / "decisions.json")
