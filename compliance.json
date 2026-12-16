@@ -1,8 +1,8 @@
 {
   "verdict": "pass",
   "files": 50,
-  "total_bytes": 286555,
-  "total_kb": 279.8,
+  "total_bytes": 327238,
+  "total_kb": 319.6,
   "largest": {
     "path": "pipeline.py",
     "bytes": 41830,
@@ -13,17 +13,17 @@
   "inventory": [
     {
       "path": "CHANGELOG.md",
-      "bytes": 11496,
+      "bytes": 14178,
       "suffix": ".md"
     },
     {
       "path": "compliance.json",
-      "bytes": 5284,
+      "bytes": 5294,
       "suffix": ".json"
     },
     {
       "path": "examples/example_case.json",
-      "bytes": 113,
+      "bytes": 1808,
       "suffix": ".json"
     },
     {
@@ -33,12 +33,12 @@
     },
     {
       "path": "examples/README.md",
-      "bytes": 1032,
+      "bytes": 1680,
       "suffix": ".md"
     },
     {
       "path": "gain_report.json",
-      "bytes": 4597,
+      "bytes": 5305,
       "suffix": ".json"
     },
     {
@@ -58,7 +58,7 @@
     },
     {
       "path": "pipeline/baseline_compare.py",
-      "bytes": 11247,
+      "bytes": 13336,
       "suffix": ".py"
     },
     {
@@ -78,7 +78,7 @@
     },
     {
       "path": "pipeline/contract_guard.py",
-      "bytes": 7776,
+      "bytes": 7784,
       "suffix": ".py"
     },
     {
@@ -118,7 +118,7 @@
     },
     {
       "path": "README.md",
-      "bytes": 3369,
+      "bytes": 3485,
       "suffix": ".md"
     },
     {
@@ -153,12 +153,7 @@
     },
     {
       "path": "reports/real-cases.md",
-      "bytes": 4174,
-      "suffix": ".md"
-    },
-    {
-      "path": "reports/steps-sample.md",
-      "bytes": 3730,
+      "bytes": 8094,
       "suffix": ".md"
     },
     {
@@ -168,7 +163,7 @@
     },
     {
       "path": "RUBRIC.md",
-      "bytes": 4521,
+      "bytes": 4960,
       "suffix": ".md"
     },
     {
@@ -243,22 +238,27 @@
     },
     {
       "path": "selftest/run_selftest.py",
-      "bytes": 25798,
+      "bytes": 28625,
       "suffix": ".py"
     },
     {
+      "path": "selftest/selftest_report.json",
+      "bytes": 28271,
+      "suffix": ".json"
+    },
+    {
       "path": "SKILL.md",
-      "bytes": 7941,
+      "bytes": 8108,
       "suffix": ".md"
     },
     {
       "path": "SUBMISSION.md",
-      "bytes": 4471,
+      "bytes": 5009,
       "suffix": ".md"
     },
     {
       "path": "USAGE.md",
-      "bytes": 3441,
+      "bytes": 3736,
       "suffix": ".md"
     }
   ]

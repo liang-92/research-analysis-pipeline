@@ -20,6 +20,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -114,8 +115,14 @@ def run_pipeline(case: Path, out: Path) -> dict:
                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     elapsed = time.perf_counter() - started
     result = _load(out / "result.json")
+    stages = result.get("stages") or {}
+    expected = [out / "result.json", out / "work" / "report.md", out / "work" / "steps.jsonl",
+                out / "work" / "checkpoints.json", out / "work" / "figures"]
+    present = sum(1 for path in expected if path.exists())
     return {"status": result.get("status"), "elapsed": round(elapsed, 2), "returncode": proc.returncode,
-            "stderr": proc.stderr[-500:]}
+            "stderr": proc.stderr[-500:], "steps": len(result.get("steps") or []),
+            "errors": sum(1 for state in stages.values() if state in ("failed", "degraded")),
+            "output_completeness": round(present / len(expected), 3)}
 
 
 def run_baseline(case: Path, out: Path) -> dict:
@@ -128,12 +135,17 @@ def run_baseline(case: Path, out: Path) -> dict:
         shutil.rmtree(out)
     out.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
+    errors = 0
 
     payload = _load(case)
     tables = payload.get("tables") or []
     first = tables[0] if tables else None
     raw = first if isinstance(first, str) else (first or {}).get("path")
-    frame = pd.read_csv(case.parent / raw) if raw else pd.DataFrame()
+    try:
+        frame = pd.read_csv(case.parent / raw) if raw else pd.DataFrame()
+    except Exception:  # noqa: BLE001 - a bare path has no recovery ledger
+        frame = pd.DataFrame()
+        errors += 1
 
     numeric = frame.select_dtypes(include="number")
     categorical = [c for c in frame.columns if c not in numeric.columns]
@@ -174,13 +186,18 @@ def run_baseline(case: Path, out: Path) -> dict:
         fig.savefig(out / "baseline_figure.png", dpi=100)
         plt.close(fig)
 
-    return {"status": "ok", "elapsed": round(time.perf_counter() - started, 2)}
+    return {"status": "ok" if not errors else "partial", "elapsed": round(time.perf_counter() - started, 2),
+            "steps": 4, "errors": errors,
+            "output_completeness": round(sum(1 for name in (
+                "baseline_stats.json", "baseline_report.md", "baseline_figure.png")
+                if (out / name).exists()) / 3, 3)}
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="baseline vs this package")
     parser.add_argument("--json", dest="json_path", default="gain_report.json")
-    parser.add_argument("--out", default="_t/baseline")
+    parser.add_argument("--out", default=str(Path(tempfile.mkdtemp(prefix="bohrium-b-baseline-")) / "work"),
+                        help="working directory for raw outputs; defaults outside the package")
     args = parser.parse_args(argv)
 
     base = Path(args.out)
@@ -195,9 +212,13 @@ def main(argv=None) -> int:
         rows.append({
             "case": case_id,
             "baseline": {"score": baseline_score["score"], "points": baseline_score["points"],
-                         "elapsed": baseline_run["elapsed"], "status": baseline_run["status"]},
+                         "elapsed": baseline_run["elapsed"], "status": baseline_run["status"],
+                         "steps": baseline_run.get("steps"), "errors": baseline_run.get("errors"),
+                         "output_completeness": baseline_run.get("output_completeness")},
             "skill": {"score": skill_score["score"], "points": skill_score["points"],
-                      "elapsed": skill_run["elapsed"], "status": skill_run["status"]},
+                      "elapsed": skill_run["elapsed"], "status": skill_run["status"],
+                      "steps": skill_run.get("steps"), "errors": skill_run.get("errors"),
+                      "output_completeness": skill_run.get("output_completeness")},
             "gap": skill_score["score"] - baseline_score["score"],
             "repairs_needed": sum(1 for key, _ in RUBRIC if not baseline_score["checks"][key]),
             "repairs_left_after": sum(1 for key, _ in RUBRIC if not skill_score["checks"][key]),
@@ -213,7 +234,17 @@ def main(argv=None) -> int:
         "gain": round(skill_total - baseline_total, 1),
         "baseline_seconds": round(sum(row["baseline"]["elapsed"] for row in rows), 2),
         "skill_seconds": round(sum(row["skill"]["elapsed"] for row in rows), 2),
-        "note": "baseline is a bare agent on the same case; both sides are graded from their own output files",
+        "metrics": {
+            "baseline_steps": sum(row["baseline"]["steps"] for row in rows),
+            "skill_steps": sum(row["skill"]["steps"] for row in rows),
+            "baseline_errors": sum(row["baseline"]["errors"] for row in rows),
+            "skill_errors": sum(row["skill"]["errors"] for row in rows),
+            "baseline_output_completeness_mean": round(
+                sum(row["baseline"]["output_completeness"] for row in rows) / len(rows), 3),
+            "skill_output_completeness_mean": round(
+                sum(row["skill"]["output_completeness"] for row in rows) / len(rows), 3),
+        },
+        "note": "baseline is an independent pandas/scipy/matplotlib path; metrics are measured from its own output files",
     }
     target = Path(args.json_path)
     if not target.is_absolute():

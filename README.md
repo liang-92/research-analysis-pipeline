@@ -31,7 +31,7 @@ examples/                  最小可运行示例
 
 ```bash
 pip install -r requirements.txt
-python pipeline.py --case selftest/cases/case_normal.json --out _t/demo
+python pipeline.py --case selftest/cases/case_normal.json --out "%TEMP%/b-demo"
 ```
 
 正常案例输出：五段 `ok`、七个检查点 `pass`、报告数字全部可溯源。
@@ -47,8 +47,8 @@ python pipeline.py --case selftest/cases/case_normal.json --out _t/demo
 
 ## 验证过什么
 
-- 三案例 × 三轮：产物 sha256 逐轮一致；`python selftest/run_selftest.py --workdir %TEMP%\bohrium-selftest --report %TEMP%\bohrium-selftest-report.json` 的报告中逐轮列了哈希，并断言包内清单未变；工作目录退出时清理，报告留在工作目录之外。
+- 三案例 × 三轮：产物 sha256 逐轮一致；`python selftest/run_selftest.py` 默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段置 null，重跑字节一致）并断言包内清单未变；加 `--report %TEMP%\bohrium-selftest-report.json` 则往包外写带墙钟计时的 live 报告，工作目录退出时清理。
 - 坏输入：表不存在时该段 `failed`、下游 `skipped_failed_upstream`、`result.json` 照写（平台路径退出码 0，`--strict-exit` 才为 2）、中间产物保留。
 - 续跑：`--resume` 后产物与首跑逐字节相同。
-- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，已顶格，后续不再新增独立文件。
+- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，合计 327238 字节（319.6 KB），已顶格，后续不再新增独立文件。
 - 基线对照：同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过；人工返修 9 项 → 0 项（包内自建检查表折算，不是平台评分，也不预测平台分数）。

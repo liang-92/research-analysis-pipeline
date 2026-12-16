@@ -6,7 +6,9 @@ the produced artifacts, so "deterministic" here means byte-identical output, not
 
     python selftest/run_selftest.py
 
-Writes selftest/test_report.json and prints a one-line verdict.
+Writes the canonical report to selftest/selftest_report.json (wall-clock fields
+are nulled so a rerun keeps the frozen package bytes identical) and prints a
+one-line verdict. Pass --report <path> to write a live report with timings elsewhere.
 """
 
 from __future__ import annotations
@@ -27,7 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CASE_DIR = ROOT / "selftest" / "cases"
 TMP = None
 WRITE_EVIDENCE = False
-REPORT = ROOT / "selftest" / "test_report.json"
+REPORT = ROOT / "selftest" / "selftest_report.json"
+TIMING_KEYS = {"elapsed_seconds", "wall_seconds", "first_wall_seconds", "resume_wall_seconds"}
 DISPLAY_WORK = "%TEMP%\\bohrium-failure"
 
 CASES = ["case_normal.json", "case_edge.json", "case_fault.json"]
@@ -89,6 +92,23 @@ def portable_paths(value):
     if isinstance(value, dict):
         return {key: portable_paths(item) for key, item in value.items()}
     return value
+
+
+def canonical_report(payload: dict) -> dict:
+    """Null out wall-clock fields in the in-package report so its bytes are stable."""
+    def scrub(value):
+        if isinstance(value, dict):
+            return {key: (None if key in TIMING_KEYS else scrub(item)) for key, item in value.items()}
+        if isinstance(value, list):
+            return [scrub(item) for item in value]
+        return value
+
+    out = scrub(payload)
+    out["python"] = None
+    out["report_mode"] = "canonical"
+    out["canonical_note"] = ("in-package report: wall-clock fields and interpreter version are nulled so "
+                             "reruns keep identical bytes; pass --report <path> for a live report with timings")
+    return out
 
 
 def stable_hashes(out: Path, case_id: str) -> dict:
@@ -189,12 +209,40 @@ def check_failure_branch() -> dict:
     required = ["case_id", "status", "failed_stage", "error", "stages", "completed", "skipped", "failures",
                 "sources", "uncertainty", "change_records"]
     missing = [key for key in required if key not in payload]
+    stages = payload.get("stages") or {}
+    expected_stages = {
+        "import": "failed",
+        "clean": "skipped_failed_upstream",
+        "stats": "skipped_failed_upstream",
+        "figure": "skipped_failed_upstream",
+        "report": "skipped_failed_upstream",
+    }
+    steps_path = out / (payload.get("steps_file") or "work/steps.jsonl")
+    steps_rows = []
+    if steps_path.exists():
+        steps_rows = [json.loads(line) for line in steps_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    step_status = {row.get("step_id"): row.get("status") for row in steps_rows}
+    skipped_rows_clean = all(
+        not row.get("inputs") and not row.get("outputs")
+        for row in steps_rows if row.get("status") == "skipped_failed_upstream")
+    steps_ledger_ok = (len(steps_rows) == 5
+                       and step_status.get("S1") == "failed"
+                       and all(step_status.get(f"S{i}") == "skipped_failed_upstream" for i in range(2, 6))
+                       and skipped_rows_clean)
+    stages_ok = stages == expected_stages
     return {
         "result_json_written": result_file.exists(),
         "missing_keys": missing,
         "status": payload.get("status"),
         "failed_stage": payload.get("failed_stage"),
         "error_code": (payload.get("error") or {}).get("code"),
+        "stages": stages,
+        "stages_ok": stages_ok,
+        "steps_file": str(steps_path),
+        "steps_rows": len(steps_rows),
+        "step_status": step_status,
+        "skipped_rows_have_no_fake_io": skipped_rows_clean,
+        "steps_ledger_ok": steps_ledger_ok,
         "completed": payload.get("completed"),
         "skipped": payload.get("skipped"),
         "artifacts_kept": bool(payload.get("artifacts")),
@@ -204,6 +252,7 @@ def check_failure_branch() -> dict:
         "document": payload if result_file.exists() else {},
         "pass": (result_file.exists() and not missing and payload.get("status") in ("failed", "partial")
                  and bool((payload.get("error") or {}).get("code"))
+                 and stages_ok and steps_ledger_ok
                  and run["returncode"] == 0
                  and strict_file.exists() and strict["returncode"] == 2),
     }
@@ -470,7 +519,8 @@ def main(argv=None) -> int:
     parser.add_argument("--write-evidence", action="store_true",
                         help="write reports/failure-branches.json (freeze-time only)")
     parser.add_argument("--report", default=None,
-                        help="report path; defaults to <workdir>/test_report.json")
+                        help="report path; default is selftest/selftest_report.json (canonical, in package); "
+                             "a path outside the package writes a live report with timings")
     args = parser.parse_args(argv)
 
     work = Path(args.workdir).expanduser() if args.workdir else Path(
@@ -516,10 +566,14 @@ def main(argv=None) -> int:
             "steps_contract": steps_contract,
             "failure_matrix": failure_matrix,
         }
-        report_path = Path(args.report) if args.report else work / "test_report.json"
+        report_path = Path(args.report) if args.report else REPORT
+        canonical = args.report is None or report_path.resolve().is_relative_to(ROOT)
+        payload = canonical_report(portable_paths(report)) if canonical else portable_paths(report)
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(json.dumps(portable_paths(report), ensure_ascii=False, indent=2),
-                               encoding="utf-8")
+        report_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        after_write = package_manifest()
+        if canonical and after_write != before:
+            verdict = "fail"
         for item in results:
             print(f"[selftest] {item['case']:<7} rounds={len(item['rounds'])} "
                   f"hash_consistent={item['hash_consistent']} reproducible={item['reproducible']}")
@@ -528,9 +582,9 @@ def main(argv=None) -> int:
               f"duplicate_key_check={duplicate_key['pass']}")
         print(f"[selftest] steps_contract={steps_contract['pass']} "
               f"failure_matrix={failure_matrix['all_passed']}")
-        print(f"[selftest] package_unchanged={unchanged} files={after['files']} "
+        print(f"[selftest] package_unchanged={after_write == before and unchanged} files={after['files']} "
               f"bytes={after['bytes']} expected={expected['files']}/{expected['total_bytes']}")
-        print(f"[selftest] verdict={verdict} report={report_path}")
+        print(f"[selftest] verdict={verdict} mode={'canonical' if canonical else 'live'} report={report_path}")
         return 0 if verdict == "pass" else 1
     finally:
         if not args.keep_workdir:

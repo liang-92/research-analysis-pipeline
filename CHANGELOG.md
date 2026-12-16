@@ -1,5 +1,28 @@
 # 变更记录
 
+## 0.2.5 — 2026-12-16
+
+v0.8.5：包内留存最终版本自测报告；示例声明真实输出契约；包仍 50 个文件。
+
+- `selftest/run_selftest.py`：默认把 canonical 自测报告写到 `selftest/selftest_report.json`，墙钟字段（`elapsed_seconds` / `wall_seconds` / `first_wall_seconds` / `resume_wall_seconds`）与解释器版本置 null，使重跑字节一致、`after_write` 包清单仍等于冻结值；`--report <包外路径>` 仍可写带计时的 live 报告。
+- `examples/example_case.json`：新增 `output_contract`，必需字段取自 `pipeline/contract_guard.py#RESULT_KEYS` 的 12 项，并约束 `stages` 五段状态与 `status` 枚举；`examples/README.md` 补 `contract_guard.py` 复跑命令。
+- 合并腾位：`reports/steps-sample.md` 并入 `reports/real-cases.md` 的「附录：步骤记录样例（case_normal）」并删除原文件；`SKILL.md`、`RUBRIC.md`、`SUBMISSION.md`、`README.md` 引用同步。
+- `README.md`、`SUBMISSION.md`、`compliance.json`：版本 v0.8.5 / 代码 0.2.5，50 文件 / 327238 字节。
+
+### 实测
+
+- `python selftest/run_selftest.py`：rc=0，`verdict=pass`，三案例 × 三轮 `hash_consistent=true`，resume 两组 `identical=true`，`duplicate_key_check=true`，`failure_matrix=true`，`package_unchanged=true`；报告落盘 `selftest/selftest_report.json`，重复运行 sha256 一致。
+- `python pipeline/contract_guard.py --case examples/example_case.json --out "%TEMP%/b-v085-example"`：rc=0，`verdict=pass`，四份契约全过（result 按 12 个 `RESULT_KEYS` 与 `stages` 五段检查）。
+- 同一输出目录重复运行 `pipeline.py --case examples/example_case.json`：19 个产物中 13 个 sha256 完全一致；其余 5 个（`result.json`、`work/checkpoints.json`、`work/manifest.json`、PDF、SVG）只差墙钟/时间戳字段（SVG 另有 matplotlib 随机 id），数值与图元一致；换输出目录时 `work/figure_report.json` 还会多一条路径差异。
+
+## 0.2.4 — 2026-12-16
+
+v0.8.4：独立 baseline 指标落地，缺表失败分支写进自测断言。
+
+- `pipeline/baseline_compare.py`：baseline 是独立的 pandas/scipy/matplotlib 第二实现，同 3 个 selftest case 记录 steps、耗时、错误数、输出完整度；`gain_report.json#metrics` 由脚本生成，不手填。
+- `selftest/run_selftest.py#check_failure_branch`：断言 `stages=import failed + clean/stats/figure/report skipped_failed_upstream`，并检查 `work/steps.jsonl` 五条记录：S1 failed、S2–S5 skipped 且 inputs/outputs 为空，禁止伪造成功步骤。
+- 重跑 3 案例 × 3 次，保持 `status=ok`、`checkpoints=pass`、5 步账本完整。
+
 ## 0.2.3 — 2026-12-15
 
 v0.8.3：修 `duplicates` 检查器误判，并补齐 result 契约字段。

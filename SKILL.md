@@ -52,7 +52,7 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 ## 输出
 
 - `result.json`：`case_id`、`status`（ok/partial/failed）、`sources`、`uncertainty`、`change_records`、`stages`（五段状态）、`failures`、`checkpoints`、`artifacts`、`budget`、`recover`、`steps_file`、`steps`、`step_index`、`degradation`。
-- 真实案例的字段与单位清单在 `reports/real-cases.md`；步骤记录样例在 `reports/steps-sample.md`；四类失败分支的实测记录在 `reports/failure-branches.md` 与 `reports/failure-branches.json`。
+- 真实案例的字段与单位清单在 `reports/real-cases.md`；步骤记录样例在 `reports/real-cases.md` 的「附录：步骤记录样例（case_normal）」；四类失败分支的实测记录在 `reports/failure-branches.md` 与 `reports/failure-branches.json`。
 - `work/`：`field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*.png|svg|pdf`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`（决策日志，六个决策点）、`steps.jsonl`（一行一个步骤事件）。
 - 每个产物的哈希写在 `manifest.json`，`--resume` 时据此判断哪一段可以跳过。
 
@@ -85,8 +85,8 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 
 ## 自查
 
-- `python selftest/run_selftest.py --workdir %TEMP%\bohrium-selftest --report %TEMP%\bohrium-selftest-report.json`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支、步骤契约与四类失败矩阵；报告写到工作目录之外的 `--report` 路径，工作目录正常/异常退出都会清理，并断言包内清单未变。
+- `python selftest/run_selftest.py`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支、步骤契约与四类失败矩阵；默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段与解释器版本置 null，重跑字节一致，因此包内清单不变）；加 `--report <包外路径>` 可另存带墙钟计时的 live 报告。工作目录正常/异常退出都会清理，并断言包内清单未变。
 - `python pipeline/contract_guard.py --case <case.json> --out <dir>`：四份契约（包、输入、结果、报告）逐条过；`RESULT_KEYS` 含 `steps_file`、`steps`。
 - `python pipeline/compliance_check.py`：文件数、单文件与总量、UTF-8、二进制、SKILL.md 体积、Python 可编译。
 - `python pipeline/baseline_compare.py --json <out.json> --out <dir>`：与裸基线同输入对照，输出 `gain_report.json`。
-- 步骤样例与四条失败分支见 `reports/steps-sample.md`、`reports/failure-branches.md`，原始记录分别是 `work/steps.jsonl` 与 `reports/failure-branches.json`。
+- 步骤样例与四条失败分支见 `reports/real-cases.md`（附录）与 `reports/failure-branches.md`，原始记录分别是 `work/steps.jsonl` 与 `reports/failure-branches.json`。

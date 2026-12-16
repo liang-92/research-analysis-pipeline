@@ -7,7 +7,7 @@ python --version          # 3.13 验证过
 pip install -r requirements.txt
 ```
 
-首次运行会创建 `_t/`（临时输出）。`_t/` 与 `__pycache__` 不计入打包。
+`--out` 必须指向包外目录（例如 `%TEMP%/b-run`）；包内出现 `_t/`、`_tmp/`、`work/` 或 `__pycache__/` 会被合规检查判 P0。
 
 ## 1. 准备 case.json
 
@@ -69,7 +69,7 @@ python selftest/run_selftest.py
 python pipeline/baseline_compare.py --json gain_report.json
 ```
 
-`contract_guard` 检查四份契约，任一不过退出码为 1；`compliance_check` 只扫打包面，不碰运行产物（`_t/` 与 `work/` 已排除）。
+`contract_guard` 检查四份契约，任一不过退出码为 1；`compliance_check` 扫打包面，包内出现 `_t/`、`_tmp/`、`work/` 或 `__pycache__/` 直接判 P0，不再跳过。`selftest/run_selftest.py` 默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段置 null，重跑字节一致）；加 `--report <包外路径>` 写带计时的 live 报告。
 
 ## 6. 读结果
 

@@ -68,8 +68,11 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 0.47,
-        "status": "ok"
+        "elapsed": 1.83,
+        "status": "ok",
+        "steps": 4,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "skill": {
         "score": 100,
@@ -85,8 +88,11 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 2.75,
-        "status": "ok"
+        "elapsed": 12.11,
+        "status": "ok",
+        "steps": 5,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "gap": 90,
       "repairs_needed": 9,
@@ -108,8 +114,11 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 0.22,
-        "status": "ok"
+        "elapsed": 0.87,
+        "status": "ok",
+        "steps": 4,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "skill": {
         "score": 100,
@@ -125,8 +134,11 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 2.57,
-        "status": "ok"
+        "elapsed": 11.97,
+        "status": "ok",
+        "steps": 5,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "gap": 90,
       "repairs_needed": 9,
@@ -148,8 +160,11 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 0.06,
-        "status": "ok"
+        "elapsed": 0.22,
+        "status": "ok",
+        "steps": 4,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "skill": {
         "score": 100,
@@ -165,8 +180,11 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 2.76,
-        "status": "ok"
+        "elapsed": 11.62,
+        "status": "ok",
+        "steps": 5,
+        "errors": 0,
+        "output_completeness": 1.0
       },
       "gap": 90,
       "repairs_needed": 9,
@@ -176,7 +194,15 @@
   "baseline_mean": 10.0,
   "skill_mean": 100.0,
   "gain": 90.0,
-  "baseline_seconds": 0.75,
-  "skill_seconds": 8.08,
-  "note": "baseline is a bare agent on the same case; both sides are graded from their own output files"
+  "baseline_seconds": 2.92,
+  "skill_seconds": 35.7,
+  "metrics": {
+    "baseline_steps": 12,
+    "skill_steps": 15,
+    "baseline_errors": 0,
+    "skill_errors": 0,
+    "baseline_output_completeness_mean": 1.0,
+    "skill_output_completeness_mean": 1.0
+  },
+  "note": "baseline is an independent pandas/scipy/matplotlib path; metrics are measured from its own output files"
 }

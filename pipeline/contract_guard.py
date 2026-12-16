@@ -5,7 +5,7 @@
 3. result contract — result.json has the shape the platform reads.
 4. report contract — every number in report.md traces back to a machine document.
 
-    python pipeline/contract_guard.py --case selftest/cases/case_normal.json --out _t/guard
+    python pipeline/contract_guard.py --case selftest/cases/case_normal.json --out "%TEMP%/b-guard"
 
 Exit code 0 means every contract held; 1 means at least one broke, and the
 broken clauses are printed rather than swallowed.

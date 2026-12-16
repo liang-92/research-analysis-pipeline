@@ -1,5 +1,47 @@
 {
   "case_id": "example",
   "tables": ["example_data.csv"],
-  "notes": "example only, not benchmark data"
+  "notes": "example only, not benchmark data",
+  "output_contract": {
+    "type": "object",
+    "required": [
+      "case_id",
+      "status",
+      "stages",
+      "failures",
+      "checkpoints",
+      "artifacts",
+      "reproduce",
+      "sources",
+      "uncertainty",
+      "change_records",
+      "steps_file",
+      "steps"
+    ],
+    "properties": {
+      "case_id": {"type": "string"},
+      "status": {"type": "string", "enum": ["ok", "partial", "failed"]},
+      "stages": {
+        "type": "object",
+        "required": ["import", "clean", "stats", "figure", "report"],
+        "properties": {
+          "import": {"type": "string", "enum": ["ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"]},
+          "clean": {"type": "string", "enum": ["ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"]},
+          "stats": {"type": "string", "enum": ["ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"]},
+          "figure": {"type": "string", "enum": ["ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"]},
+          "report": {"type": "string", "enum": ["ok", "degraded", "failed", "skipped_failed_upstream", "skipped", "skipped_resume", "partial"]}
+        }
+      },
+      "failures": {"type": "object"},
+      "checkpoints": {"type": "object"},
+      "artifacts": {"type": "object"},
+      "reproduce": {"type": "string"},
+      "sources": {"type": "array"},
+      "uncertainty": {"type": "array"},
+      "change_records": {"type": "array"},
+      "steps_file": {"type": "string"},
+      "steps": {"type": "array"},
+      "step_index": {"type": "object"}
+    }
+  }
 }
