@@ -1,5 +1,7 @@
 # research-analysis-pipeline
 
+版本：v0.8.9（代码 0.2.9，2026-12-18）；50 个文件，合计 383461 字节（374.5 KB）。
+
 一份表格进，一份可核对的分析报告出。五段流水线把"读入归一 → 清洗记账 → 按规则选检验 → 出图 → 写报告并核对数字"固定下来，每一步都留下可复查的文件。
 
 ## 这包解决什么问题
@@ -17,7 +19,7 @@ pipeline/s3_stats.py       结构描述量 → 检验选择 → 效应量 → �
 pipeline/s4_figure.py      由图规格渲染 bar_error，字母用最大团生成
 pipeline/s5_report.py      模板填数 + 全文数字溯源
 pipeline/viz.py            主题、字号、三格式导出
-pipeline/checkpoints.py    七个检查点
+pipeline/checkpoints.py    七个检查点 + 独立 verification.json 核验（九项）
 pipeline/contract_guard.py 四份契约
 pipeline/compliance_check.py 打包合规扫描
 pipeline/baseline_compare.py 裸基线对照
@@ -47,8 +49,10 @@ python pipeline.py --case selftest/cases/case_normal.json --out "%TEMP%/b-demo"
 
 ## 验证过什么
 
-- 三案例 × 三轮：产物 sha256 逐轮一致；`python selftest/run_selftest.py` 默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段置 null，重跑字节一致）并断言包内清单未变；加 `--report %TEMP%\bohrium-selftest-report.json` 则往包外写带墙钟计时的 live 报告，工作目录退出时清理。
+- 三案例 × 三轮：产物 sha256 逐轮一致；`python selftest/run_selftest.py` 默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段置 null，重跑字节一致）并断言包内清单未变；另跑步骤契约、断言异常策略与失败/异常矩阵；加 `--report %TEMP%\bohrium-selftest-report.json` 则往包外写带墙钟计时的 live 报告，工作目录退出时清理。
+- 独立核验：五段完成后 `pipeline.py` 调 `checkpoints.verify`，读回五段产物重新核对行数、统计计数、单位策略、图中心/区间/n、报告 41 个数字与 `report_verify`，写 `<out>/verification.json`（9 项）并在 `result.json#verification` 回填摘要；正常示例与三案例自测均 `pass`，缺字段坏例写 `incomplete` 并列出缺失项。
 - 坏输入：表不存在时该段 `failed`、下游 `skipped_failed_upstream`、`result.json` 照写（平台路径退出码 0，`--strict-exit` 才为 2）、中间产物保留。
 - 续跑：`--resume` 后产物与首跑逐字节相同。
-- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，合计 327238 字节（319.6 KB），已顶格，后续不再新增独立文件。
-- 基线对照：同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过；人工返修 9 项 → 0 项（包内自建检查表折算，不是平台评分，也不预测平台分数）。
+- 单位标准化与断言异常：`expected_units` 先统一大小写/微符号/空白/上标/`a/b` 写法；仍不一致或步骤断言不通过时写入 `result.json#anomalies` 与 `uncertainty`，阶段输出保留、下游继续，只有真正无法产出才失败；`work/steps.jsonl` 五步账本与断言 `ok=false` 原样保留。
+- 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，合计 383461 字节（374.5 KB），已顶格，后续不再新增独立文件。
+- 基线对照：同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过；人工返修 9 项 → 0 项；`gain_report.json#manual_workflow_comparison` 另列不加载 Skill 人工流程 6 action/案（18）vs Skill 人工核对 3 action/案（9）、耗时与人工步骤指标（包内自建检查表折算，不是平台评分，也不预测平台分数）。五维差距审计见 `RUBRIC.md`。

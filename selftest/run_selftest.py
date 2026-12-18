@@ -137,11 +137,18 @@ def check_case(case_file: str) -> dict:
         if out.exists():
             shutil.rmtree(out)
         run = run_pipeline(case_path, out)
+        verification_path = out / "verification.json"
+        verification = json.loads(verification_path.read_text(encoding="utf-8")) \
+            if verification_path.exists() else {}
         rounds.append({
             "round": round_index,
             "returncode": run["returncode"],
             "status": run["result"].get("status"),
             "checkpoints": run["result"].get("checkpoints", {}).get("verdict"),
+            "verification_status": verification.get("status"),
+            "verification_checks_failed": verification.get("checks_failed", []),
+            "verification_numbers": verification.get("numbers"),
+            "verification_units": verification.get("units"),
             "elapsed_seconds": run["result"].get("elapsed_seconds"),
             "hashes": stable_hashes(out, case_id),
             "checkpoint_shape": checkpoint_shape(out),
@@ -151,12 +158,14 @@ def check_case(case_file: str) -> dict:
     consistent = all(r["hashes"] == first for r in rounds[1:])
     shape_stable = all(r["checkpoint_shape"] == rounds[0]["checkpoint_shape"] for r in rounds[1:])
     all_ok = all(r["status"] in ("ok", "partial") for r in rounds) and all(
-        r["checkpoints"] in ("pass", "not_run") for r in rounds)
+        r["checkpoints"] in ("pass", "not_run") for r in rounds) and all(
+        r.get("verification_status") == "pass" for r in rounds)
     return {
         "case": case_id,
         "rounds": rounds,
         "hash_consistent": consistent,
         "checkpoints_stable": shape_stable,
+        "verification_status": [r.get("verification_status") for r in rounds],
         "reproducible": consistent and shape_stable and all_ok,
     }
 
@@ -173,15 +182,19 @@ def check_resume(case_file: str) -> dict:
     first_wall = (first["result"].get("budget") or {}).get("wall_seconds")
     second = run_pipeline(case_path, out, ["--resume"])
     after = stable_hashes(out, case_id)
+    verification_path = out / "verification.json"
+    verification = json.loads(verification_path.read_text(encoding="utf-8")) \
+        if verification_path.exists() else {}
     return {
         "case": case_id,
         "first_status": first["result"].get("status"),
         "resume_status": second["result"].get("status"),
+        "verification_status": verification.get("status"),
         "first_wall_seconds": first_wall,
         "resume_wall_seconds": (second["result"].get("budget") or {}).get("wall_seconds"),
         "stage_runs_on_resume": (second["result"].get("budget") or {}).get("stage_runs"),
         "resume_skipped": "skip" in second["stdout"].lower() or "resume" in second["stdout"].lower(),
-        "identical": before == after,
+        "identical": before == after and verification.get("status") == "pass",
         "stdout_tail": second["stdout"].strip().splitlines()[-3:],
     }
 
@@ -230,6 +243,12 @@ def check_failure_branch() -> dict:
                        and all(step_status.get(f"S{i}") == "skipped_failed_upstream" for i in range(2, 6))
                        and skipped_rows_clean)
     stages_ok = stages == expected_stages
+    verification_path = out / "verification.json"
+    verification = json.loads(verification_path.read_text(encoding="utf-8")) \
+        if verification_path.exists() else {}
+    verification_ok = (verification_path.exists()
+                       and verification.get("status") in ("incomplete", "fail")
+                       and bool(verification.get("checks_failed")))
     return {
         "result_json_written": result_file.exists(),
         "missing_keys": missing,
@@ -246,24 +265,26 @@ def check_failure_branch() -> dict:
         "completed": payload.get("completed"),
         "skipped": payload.get("skipped"),
         "artifacts_kept": bool(payload.get("artifacts")),
+        "verification_file": verification_path.exists(),
+        "verification_status": verification.get("status"),
+        "verification_checks_failed": verification.get("checks_failed", []),
         "exit_code": run["returncode"],
         "strict_exit_code": strict["returncode"],
         "strict_result_written": strict_file.exists(),
         "document": payload if result_file.exists() else {},
         "pass": (result_file.exists() and not missing and payload.get("status") in ("failed", "partial")
                  and bool((payload.get("error") or {}).get("code"))
-                 and stages_ok and steps_ledger_ok
+                 and stages_ok and steps_ledger_ok and verification_ok
                  and run["returncode"] == 0
                  and strict_file.exists() and strict["returncode"] == 2),
     }
 
 
 def check_duplicate_key_refusal() -> dict:
-    """A repeated sample_id in a long table is a measurement key, not a bad key.
+    """A repeated primary key above the configured fraction must be rejected explicitly.
 
-    The cleaner intentionally refuses to deduplicate when the key repeats above
-    the configured fraction. The checkpoint must honour that decision instead of
-    requiring key uniqueness and failing a valid long-format table.
+    The cleaner reports DUPLICATE_PRIMARY_KEY with the repeated keys and action=rejected;
+    downstream stages are skipped_failed_upstream, and no raw KeyError is exposed.
     """
     rows = []
     for sample in range(1, 11):
@@ -277,22 +298,25 @@ def check_duplicate_key_refusal() -> dict:
     if out.exists():
         shutil.rmtree(out)
     run = run_pipeline(case, out)
-    clean = json.loads((out / "work" / "clean_report.json").read_text(encoding="utf-8"))
-    checkpoints = json.loads((out / "work" / "checkpoints.json").read_text(encoding="utf-8"))
-    duplicate_check = next(item for item in checkpoints.get("checks", []) if item["id"] == "duplicates")
+    result = run["result"]
+    error = result.get("error") or {}
+    stages = result.get("stages", {})
+    steps_ok = (out / "work" / "steps.jsonl").exists()
     return {
         "case": "duplicate_key_refusal",
-        "status": run["result"].get("status"),
-        "checkpoints_verdict": checkpoints.get("verdict"),
-        "duplicate_check": duplicate_check,
-        "key_dedupe": clean.get("duplicates"),
-        "pass": (clean.get("duplicates", {}).get("refused") is True
-                 and checkpoints.get("verdict") == "pass"
-                 and duplicate_check.get("status") == "pass"
-                 and duplicate_check.get("evidence", {}).get("duplicate_rows_after") == 0
-                 and run["result"].get("status") == "ok"),
+        "status": result.get("status"),
+        "error": error,
+        "stages": stages,
+        "steps_file": steps_ok,
+        "pass": (result.get("status") == "failed"
+                 and error.get("code") == "DUPLICATE_PRIMARY_KEY"
+                 and error.get("action") == "rejected"
+                 and bool(error.get("keys"))
+                 and "KeyError" not in json.dumps(error, ensure_ascii=False)
+                 and stages.get("clean") == "failed"
+                 and stages.get("stats") == "skipped_failed_upstream"
+                 and steps_ok),
     }
-
 
 def check_alias_collision() -> dict:
     """'id' is a substring of 'width'. A header set that contains both spellings of
@@ -374,6 +398,35 @@ def check_steps_contract() -> dict:
     return {"cases": rows, "pass": all(item["pass"] for item in rows)}
 
 
+def check_assertion_anomaly_policy() -> dict:
+    """A failed step assertion is recorded as an anomaly, not a hard stop."""
+    import pipeline as pl
+
+    work = TMP / "assertion_policy_work"
+    work.mkdir(parents=True, exist_ok=True)
+    recorder = pl.StepRecorder(work, "assertion_policy")
+    old_run, old_assertions = pl.run_stage, pl._assertions
+    try:
+        pl.run_stage = lambda *args, **kwargs: None
+        pl._assertions = lambda stage, path: [
+            {"id": "X1", "ok": False, "expected": "a", "actual": "b", "note": "injected"}]
+        status, error = pl._execute_step(recorder, "S1", "clean", {}, [], work,
+                                         "single_column", 0, None)
+    finally:
+        pl.run_stage, pl._assertions = old_run, old_assertions
+    record = recorder.records[0]
+    return {
+        "status": status,
+        "error": error,
+        "step_status": record.get("status"),
+        "assertion_ok": record["assertions"][0]["ok"],
+        "fallback": record.get("fallback"),
+        "pass": (status == "ok" and error is None and record.get("status") == "ok"
+                 and record["assertions"][0]["ok"] is False
+                 and "assertion mismatch recorded as anomaly" in (record.get("fallback") or "")),
+    }
+
+
 def _case_files(base: Path, case_id: str, header: list[str], rows: list[list]) -> Path:
     base.mkdir(parents=True, exist_ok=True)
     with open(base / "data.csv", "w", encoding="utf-8", newline="") as handle:
@@ -445,8 +498,9 @@ def check_failure_matrix() -> dict:
                  and missing_result["steps"][1]["status"] == "skipped_failed_upstream"),
     })
 
-    # 3. Unit mismatch: declared g/L, header says mg/L. The test must stop, the
-    # descriptive table and report must survive, and the run must say partial.
+    # 3. Unit mismatch: declared g/L, header says mg/L. The mismatch is recorded as
+    # an anomaly; the flow continues (first-round baseline), and a spelling variant
+    # such as mg/L vs mg L-1 is normalised without any anomaly.
     unit_rows = []
     for group, start in (("A", 10.0), ("B", 12.0), ("C", 14.0)):
         for index in range(4):
@@ -459,21 +513,51 @@ def check_failure_matrix() -> dict:
     unit = run_pipeline(unit_case, base / "unit_run")
     unit_result = unit["result"]
     unit_stats = json.loads((base / "unit_run" / "work" / "stats.json").read_text(encoding="utf-8"))
+    unit_codes = [item.get("code") for item in unit_result.get("anomalies", [])]
+    norm_case = _case_files(base / "unit_normalized", "unit_normalized",
+                            ["sample_id", "value(mg/L)", "group"], unit_rows)
+    norm_payload = json.loads(norm_case.read_text(encoding="utf-8"))
+    norm_payload["expected_units"] = {"value": "mg L-1"}
+    norm_case.write_text(json.dumps(norm_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    norm = run_pipeline(norm_case, base / "unit_normalized_run")
+    norm_result = norm["result"]
+    norm_codes = [item.get("code") for item in norm_result.get("anomalies", [])]
+    unit_verification_path = base / "unit_run" / "verification.json"
+    unit_verification = json.loads(unit_verification_path.read_text(encoding="utf-8")) \
+        if unit_verification_path.exists() else {}
+    norm_verification_path = base / "unit_normalized_run" / "verification.json"
+    norm_verification = json.loads(norm_verification_path.read_text(encoding="utf-8")) \
+        if norm_verification_path.exists() else {}
     records.append({
         "id": "unit_mismatch",
         "prepare": f"python selftest/make_fixtures.py --out {DISPLAY_WORK}",
         "command": f"python pipeline.py --case {DISPLAY_WORK}\\failure_matrix\\unit_mismatch\\case.json "
                    f"--out {DISPLAY_WORK}\\failure_matrix\\unit_run",
         "observed": {"status": unit_result.get("status"),
+                     "anomalies": unit_codes,
                      "degradation": unit_result.get("degradation"),
                      "test": unit_stats.get("test", {}).get("name"),
                      "p": unit_stats.get("test", {}).get("p"),
-                     "steps": [(s["step_id"], s["status"]) for s in unit_result.get("steps", [])]},
-        "degraded_to": "inferential test blocked; descriptive statistics, figure and report kept; status=partial",
-        "pass": (unit_result.get("status") == "partial"
-                 and (unit_result.get("degradation") or {}).get("code") == "E_UNIT_MISMATCH"
-                 and unit_stats.get("test", {}).get("name") == "insufficient"
-                 and unit_stats.get("test", {}).get("p") is None),
+                     "steps": [(s["step_id"], s["status"]) for s in unit_result.get("steps", [])],
+                     "normalized_variant_status": norm_result.get("status"),
+                     "normalized_variant_anomalies": norm_codes,
+                     "verification_status": unit_verification.get("status"),
+                     "verification_checks_failed": unit_verification.get("checks_failed", []),
+                     "verification_units": unit_verification.get("units"),
+                     "normalized_verification_status": norm_verification.get("status")},
+        "degraded_to": "unit mismatch recorded as anomaly; inferential path continues; status=ok; spelling variant normalized without anomaly",
+        "pass": (unit_result.get("status") == "ok"
+                 and "unit_mismatch" in unit_codes
+                 and unit_result.get("degradation") is None
+                 and unit_stats.get("test", {}).get("name") != "insufficient"
+                 and unit_stats.get("test", {}).get("p") is not None
+                 and len(unit_result.get("steps", [])) == 5
+                 and all(s.get("status") == "ok" for s in unit_result.get("steps", []))
+                 and norm_result.get("status") == "ok"
+                 and "unit_mismatch" not in norm_codes
+                 and unit_verification.get("status") == "pass"
+                 and bool((unit_verification.get("units") or {}).get("mismatches"))
+                 and norm_verification.get("status") == "pass"),
     })
 
     # 4. Insufficient sample: the existing fault case has a group below the minimum.
@@ -541,6 +625,7 @@ def main(argv=None) -> int:
         alias = check_alias_collision()
         duplicate_key = check_duplicate_key_refusal()
         steps_contract = check_steps_contract()
+        assertion_policy = check_assertion_anomaly_policy()
         failure_matrix = check_failure_matrix()
         after = package_manifest()
         unchanged = (before == after
@@ -548,7 +633,7 @@ def main(argv=None) -> int:
                      and after["bytes"] == expected["total_bytes"])
         verdict = "pass" if all(r["reproducible"] for r in results) and all(r["identical"] for r in resume) \
             and failure["pass"] and cld["verdict"] == "pass" and alias["pass"] \
-            and duplicate_key["pass"] and steps_contract["pass"] \
+            and duplicate_key["pass"] and steps_contract["pass"] and assertion_policy["pass"] \
             and failure_matrix["all_passed"] and unchanged else "fail"
         report = {
             "verdict": verdict,
@@ -564,7 +649,21 @@ def main(argv=None) -> int:
             "alias_collision": alias,
             "duplicate_key_refusal": duplicate_key,
             "steps_contract": steps_contract,
+            "assertion_anomaly_policy": assertion_policy,
             "failure_matrix": failure_matrix,
+            "verification_summary": {
+                "cases": [{"case": item["case"],
+                           "statuses": [r.get("verification_status") for r in item["rounds"]],
+                           "checks_failed": [r.get("verification_checks_failed") for r in item["rounds"]],
+                           "numbers": item["rounds"][0].get("verification_numbers") if item["rounds"] else None,
+                           "units": item["rounds"][0].get("verification_units") if item["rounds"] else None}
+                          for item in results],
+                "failure_branch": {"file": failure["verification_file"],
+                                   "status": failure["verification_status"],
+                                   "checks_failed": failure["verification_checks_failed"]},
+                "unit_mismatch": next((item["observed"] for item in failure_matrix["branches"]
+                                       if item["id"] == "unit_mismatch"), {}),
+            },
         }
         report_path = Path(args.report) if args.report else REPORT
         canonical = args.report is None or report_path.resolve().is_relative_to(ROOT)
@@ -581,6 +680,7 @@ def main(argv=None) -> int:
               f"failure_branch={failure['pass']} alias_key={alias['key']} "
               f"duplicate_key_check={duplicate_key['pass']}")
         print(f"[selftest] steps_contract={steps_contract['pass']} "
+              f"assertion_policy={assertion_policy['pass']} "
               f"failure_matrix={failure_matrix['all_passed']}")
         print(f"[selftest] package_unchanged={after_write == before and unchanged} files={after['files']} "
               f"bytes={after['bytes']} expected={expected['files']}/{expected['total_bytes']}")

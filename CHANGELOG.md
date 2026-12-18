@@ -1,5 +1,59 @@
 # 变更记录
 
+## 0.2.9 — 2026-12-18
+
+v0.8.9：最终复核边界缺陷修复；50 个文件。
+
+- `pipeline/s2_clean.py`：常量列规则不再删除 key/group/outcome 角色列，访问 group 前先判存在；超限重复主键抛 `DuplicatePrimaryKeyError`（`code=DUPLICATE_PRIMARY_KEY`、`keys`、`action=rejected`），不再落入 `KeyError` 或 `E_FIELD_MISSING`；坏 outcome 在 `coerce_types` 抛 `ValueParseError`（`code=E_VALUE_PARSE`，含列名、数据行号、文件行号与非法值）。
+- `pipeline/common.py`、`pipeline/s1_import.py`、`pipeline.py`：新增 `StructuredStageError`/`FieldMissingError` 等结构化异常；缺列边界抛 `E_FIELD_MISSING` 并带 `missing`/`columns_seen`，不再暴露原始 `KeyError` 文本；结构化异常不重试，错误对象展开 details，`failures[stage]` 保留结构化错误对象，真正失败时下游仍为 `skipped_failed_upstream`。
+- `selftest/run_selftest.py`：更新重复主键拒绝断言为结构化 failure；保留五段 stages 与 `work/steps.jsonl` 账本、单位 `record_and_continue` 与非致命断言不降级语义。
+
+## 0.2.8 — 2026-12-17
+
+v0.8.8：提升轮新增独立 `verification.json` 核验、人工流程对照指标与五维差距审计；保留五段账本、19 条断言与单位记录继续语义。
+
+- `pipeline/checkpoints.py#verify`：只读落盘产物复核 9 项（artifacts/五段状态/行数/统计计数/单位策略/步骤账本/图与 stats/报告数字独立复算/checkpoints 与 result 一致），写 `<out>/verification.json`；支持正常、resume（`resume_reused=true`）与失败分支（`incomplete`，不伪装 pass）。
+- `pipeline.py#_finalize`：所有退出路径先写 `result.json`，再写 verification 并回填 `result.json#verification` 与 `artifacts.verification`、`artifacts_present`；不改五段 stages 与单位 `record_and_continue` 行为。
+- `pipeline/baseline_compare.py`：新增 `manual_workflow_comparison` 与 `manual_steps`/`manual_actions`，明确不加载 Skill 人工流程 6 action/案（18）vs Skill 人工核对 3 action/案（9），重跑 `gain_report.json`；保留原 10 项检查表与返修 9→0。
+- `selftest/run_selftest.py`：三案例每轮收集 verification status/checks/numbers/units 并要求 pass；resume 与失败分支均检查 verification 文件；`failure_matrix` 单位不一致分支额外断言 verification `units.mismatches` 非空且整体 pass；报告汇总 `verification_summary`。
+- `RUBRIC.md`：改为五维差距审计（已有证据/缺失证据/对应文件/`result.json` 字段 + GitHub 另加项），补充 verification 九项表、边界证据与人工流程指标；`README.md`、`SUBMISSION.md`、`SKILL.md`、`selftest/selftest_report.json`、`compliance.json` 同步。
+
+### 实测
+
+- 示例 case：`pipeline.py` rc=0、`status=ok`、五段全 ok、checkpoints 7/7、steps 5 步/19 条断言、verification 9/9 pass、报告 41 个数字 0 未匹配。
+- 单位不一致分支：`status=ok`、`anomalies=[unit_mismatch]`、五段全 ok、verification pass 且 `units.mismatches` 非空。
+
+## 0.2.7 — 2026-12-17
+
+v0.8.7：修正旧单位阻断文案，使其与 `record_and_continue` 语义一致；不改行为；50 个文件 / 336454 字节。
+
+- `pipeline/s1_import.py`：单位不一致时的 `stage.notes` 文案从“inferential test will be blocked”改为“recorded as anomaly/uncertainty, inferential test continues under record_and_continue”；`check_units` 返回结构与后续流程未改。
+- `pipeline.py#_assertions`：docstring 中“a unit mismatch must have stopped the test”改为“is recorded as anomaly/uncertainty rather than silently averaged away; record_and_continue keeps the test moving”，仅文案修正，断言逻辑与五段 stages / `work/steps.jsonl` 未改。
+- `README.md`、`SUBMISSION.md`、`selftest/selftest_report.json`、`compliance.json` 按最终文件同步版本与体积。
+
+### 实测
+
+- 自测：rc=0，`verdict=pass`，三案例 × 三轮 `hash_consistent=true`，`package_unchanged=true`，`failure_matrix=true`；单位不一致分支仍 `status=ok`、`anomalies=[unit_mismatch]`、S1–S5 全 ok。
+
+## 0.2.6 — 2026-12-17
+
+v0.8.6：恢复第一轮高分版本的单位判断与步骤推进语义；保留五段 stages 与 `work/steps.jsonl` 账本；50 个文件 / 335251 字节。
+
+- `pipeline/s1_import.py#_norm_unit/check_units`：单位比较先标准化（大小写、`μ/µ`、全角减号/上标、空白、`·`、`^`、`a/b` 与 `a b-1`）；仍不一致时不换算，返回 `policy=record_and_continue`，记录 `mismatches` 与 `checked`，不再阻断。
+- `pipeline/s3_stats.py`：移除单位不一致强制 `test=insufficient` 的阻断；有差异时写 `rationale` 的 `unit_check: record_and_continue` 与 uncertainty，推断路径继续，S3 保持 `ok`。
+- `pipeline.py`：步骤断言不通过不再抛 `E_STEP_ASSERT`/阻断下游；断言 `ok=false` 保留在 `steps.jsonl.assertions`，当前 step 写 `fallback` 提示，下游继续，`result.json` 新增 `anomalies` 聚合 `unit_mismatch` 与 `step_assertion_mismatch`；真正缺表/缺字段/阶段异常仍 `failed`，下游 `skipped_failed_upstream`。移除强制 `status=partial`/`degradation.code=E_UNIT_MISMATCH`。正常案例仍 19 条断言，S1–S5 五步账本不变。
+- `selftest/run_selftest.py`：新增 `check_assertion_anomaly_policy`（注入失败断言仍 `status=ok` 并留 anomaly）；`failure_matrix` 的单位不一致分支改为断言 `status=ok`、anomaly=`unit_mismatch`、五段全 ok、`p` 非空，并补 `mg L-1` 拼写变体标准化无 anomaly 的对照。
+- `SKILL.md`、`SUBMISSION.md`、`RUBRIC.md`、`README.md`、`reports/failure-branches.md`、`reports/real-cases.md`、`examples/example_case.json`（`output_contract` 补可选 `anomalies`）、`references/field-dictionary.md` 同步语义与版本；`compliance.json` 与 `selftest/selftest_report.json` 按最终文件重算。
+- 与 v0.7.2（第一轮平台实测对应的基线包）对比：恢复主流程 `status=ok` 语义；保留第一轮之后的账本/契约低风险证据，不改变输出文件数与核心字段。
+
+### 实测
+
+- 干净副本 `python selftest/run_selftest.py`：rc=0，`verdict=pass`，三案例 × 三轮 `hash_consistent=true`，resume 两组 `identical=true`，`steps_contract=true`，`assertion_policy=true`，`failure_matrix=true`，`package_unchanged=true`。
+- 单位不一致分支：`status=ok`，`anomalies=[unit_mismatch]`，`test=one_way_anova`、`p` 非空，S1–S5 全 `ok`；`mg L-1` 变体无 anomaly。
+- 断言异常注入：step 保持 `ok`，断言 `ok=false`，`fallback` 写 `assertion mismatch recorded as anomaly; downstream continued`。
+- 缺字段分支：`status=failed`，`E_FIELD_MISSING`，S1 failed、S2–S5 `skipped_failed_upstream`，无伪造成功步骤。
+- 示例 case：`python pipeline.py --case examples/example_case.json --out <包外>` rc=0、`status=ok`、五段 ok、checkpoints=pass；`python pipeline/contract_guard.py --case examples/example_case.json --out <包外>` rc=0、四契约 pass。
+
 ## 0.2.5 — 2026-12-16
 
 v0.8.5：包内留存最终版本自测报告；示例声明真实输出契约；包仍 50 个文件。

@@ -9,6 +9,7 @@ against the artifacts on disk, not against the code's intentions.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -137,6 +138,259 @@ def run(work: Path) -> dict:
            "checkpoints_passed": len(checks) - len(failed), "failed": failed,
            "verdict": "pass" if not failed else "fail", "checks": checks}
     write_json(work / "checkpoints.json", doc)
+    return doc
+
+
+def _vcheck(cid: str, title: str, ok: bool, evidence: dict) -> dict:
+    return {"id": cid, "title": title, "status": "pass" if ok else "fail",
+            "evidence": evidence}
+
+
+def verify(work: Path, result: dict | None = None) -> dict:
+    """Independent cross-stage verification written as <out>/verification.json.
+
+    Reads the five-stage artifacts, the steps ledger and the final report again
+    and checks that numbers, units, figure values and report text agree with the
+    upstream documents. It is separate from checkpoints.json: checkpoints answer
+    "did the chain do what it claims", this file is a second pass over the files.
+    """
+    work = Path(work)
+    outdir = work.parent
+    if result is None:
+        result_path = outdir / "result.json"
+        result = read_json(result_path) if result_path.exists() else {}
+    required = ["imported.csv", "field_map.json", "import_report.json", "clean.csv",
+                "clean_report.json", "stats.json", "figure_spec.json", "figure_report.json",
+                "report.md", "report_verify.json", "manifest.json", "steps.jsonl",
+                "checkpoints.json"]
+    missing = [name for name in required if not (work / name).exists()]
+    checks = [_vcheck("artifacts", "五段产物与核验账本齐全",
+                      not missing, {"required": len(required), "missing": missing})]
+
+    def doc(name: str) -> dict:
+        path = work / name
+        return read_json(path) if path.exists() else {}
+
+    field_map = doc("field_map.json")
+    import_report = doc("import_report.json")
+    clean_report = doc("clean_report.json")
+    stats_doc = doc("stats.json")
+    figure_spec = doc("figure_spec.json")
+    figure_report = doc("figure_report.json")
+    report_verify = doc("report_verify.json")
+    checkpoints_doc = doc("checkpoints.json")
+    rules = load_rules()
+    stage_map = result.get("stages") or {}
+    expected_ok = result.get("status") == "ok"
+    all_five = [stage_map.get(name) in ("ok", "skipped_done") for name in
+                ("import", "clean", "stats", "figure", "report")]
+    checks.append(_vcheck("five_stages", "五段状态与顶层状态一致",
+                          (all(all_five) if expected_ok else True),
+                          {"result_status": result.get("status"), "stages": stage_map}))
+
+    imported_rows = len(pd.read_csv(work / "imported.csv")) if (work / "imported.csv").exists() else 0
+    clean_rows = len(pd.read_csv(work / "clean.csv")) if (work / "clean.csv").exists() else 0
+    row_issues = []
+    if import_report.get("rows_out") != imported_rows:
+        row_issues.append({"check": "import_report.rows_out", "expected": imported_rows,
+                           "actual": import_report.get("rows_out")})
+    if (clean_report.get("before") or {}).get("rows") != imported_rows:
+        row_issues.append({"check": "clean_report.before.rows", "expected": imported_rows,
+                           "actual": (clean_report.get("before") or {}).get("rows")})
+    if (clean_report.get("after") or {}).get("rows") != clean_rows:
+        row_issues.append({"check": "clean_report.after.rows", "expected": clean_rows,
+                           "actual": (clean_report.get("after") or {}).get("rows")})
+    if (stats_doc.get("structure") or {}).get("n_rows") != clean_rows:
+        row_issues.append({"check": "stats.structure.n_rows", "expected": clean_rows,
+                           "actual": (stats_doc.get("structure") or {}).get("n_rows")})
+    checks.append(_vcheck("row_counts", "imported/clean/stats 行数逐段一致",
+                          not row_issues and imported_rows > 0,
+                          {"imported_rows": imported_rows, "clean_rows": clean_rows,
+                           "issues": row_issues}))
+
+    structure = stats_doc.get("structure") or {}
+    descriptive = stats_doc.get("descriptive") or []
+    counts_sum = sum((structure.get("counts") or {}).values())
+    desc_n = sum(int(row.get("n") or 0) for row in descriptive)
+    stat_issues = []
+    if counts_sum != desc_n:
+        stat_issues.append({"check": "counts_sum_vs_desc_n", "counts_sum": counts_sum,
+                            "desc_n": desc_n})
+    if clean_rows and (structure.get("n_rows") or 0) != clean_rows:
+        stat_issues.append({"check": "stats_rows", "clean_rows": clean_rows,
+                            "stats_n": structure.get("n_rows")})
+    if expected_ok and (stats_doc.get("test") or {}).get("name") not in (None, "insufficient"):
+        p_value = (stats_doc.get("test") or {}).get("p")
+        if p_value is not None and not (0.0 <= float(p_value) <= 1.0):
+            stat_issues.append({"check": "p_range", "p": p_value})
+    checks.append(_vcheck("stat_counts", "structure/descriptive/test 数字自洽",
+                          not stat_issues,
+                          {"counts_sum": counts_sum, "desc_n": desc_n, "issues": stat_issues,
+                           "test": {k: (stats_doc.get("test") or {}).get(k)
+                                    for k in ("name", "p", "effect")}}))
+
+    fm_unit = field_map.get("unit_check") or {}
+    st_unit = structure.get("unit_check") or {}
+    unit_core = lambda item: {key: item.get(key) for key in ("ok", "policy", "checked", "mismatches")}
+    unit_same = unit_core(fm_unit) == unit_core(st_unit)
+    unit_policy_ok = fm_unit.get("policy") == "record_and_continue"
+    anomalies = result.get("anomalies") or []
+    unit_anomaly = any(item.get("code") == "unit_mismatch" for item in anomalies)
+    unit_mismatch = fm_unit.get("ok") is False or bool(fm_unit.get("mismatches"))
+    unit_ok = (bool(fm_unit) and unit_same and unit_policy_ok and fm_unit.get("checked") is not None
+               and (not unit_mismatch or unit_anomaly or not expected_ok))
+    outcome = (field_map.get("roles") or {}).get("outcome")
+    outcome_unit = next((col.get("unit") for col in field_map.get("columns", [])
+                         if col.get("key") == outcome), None)
+    checks.append(_vcheck("units", "单位口径在 field_map/stats 一致且差异只记录不阻断",
+                          unit_ok,
+                          {"field_map": fm_unit, "stats_structure": st_unit,
+                           "same": unit_same, "outcome": outcome, "outcome_unit": outcome_unit,
+                           "anomaly_recorded": unit_anomaly,
+                           "policy": fm_unit.get("policy")}))
+
+    steps = []
+    if (work / "steps.jsonl").exists():
+        for line in (work / "steps.jsonl").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    steps.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+    assertions = [assertion for step in steps for assertion in (step.get("assertions") or [])]
+    assertions_ok = sum(1 for assertion in assertions if assertion.get("ok"))
+    resume_only = (len(steps) >= 5
+                   and all(step.get("status") == "skipped_resume" for step in steps[:5]))
+    steps_ok = (len(steps) >= 5 if expected_ok else len(steps) >= 1)
+    if resume_only:
+        ledger_ok = expected_ok and checkpoints_doc.get("verdict") == "pass"
+    else:
+        ledger_ok = (steps_ok and len(assertions) == sum(len(step.get("assertions") or []) for step in steps)
+                     and (not expected_ok or (len(assertions) >= 19 and assertions_ok == len(assertions)
+                                              and all(step.get("status") == "ok" for step in steps[:5]))))
+    checks.append(_vcheck("steps_ledger", "steps.jsonl 账本与断言证据完整",
+                          ledger_ok,
+                          {"steps": len(steps), "assertions_total": len(assertions),
+                           "assertions_passed": assertions_ok, "resume_reused": resume_only,
+                           "failed_steps": [step.get("step_id") for step in steps
+                                            if step.get("status") not in ("ok", "skipped_resume")],
+                           "assertion_warnings": [step.get("step_id") for step in steps
+                                                  if step.get("fallback")]}))
+
+    figure_issues = []
+    error_mode = ((figure_spec.get("annotations") or {}).get("error_bar") or {}).get("kind", "sd")
+    desc_by_level = {row.get("level"): row for row in descriptive}
+    for item in figure_spec.get("values") or []:
+        source = desc_by_level.get(item.get("level"))
+        if source is None:
+            figure_issues.append({"level": item.get("level"), "reason": "missing_stats_level"})
+            continue
+        expected_centre = source.get("mean") if error_mode == "sd" else source.get("median")
+        if expected_centre is None or abs(float(expected_centre) - float(item.get("centre"))) > 1e-6:
+            figure_issues.append({"level": item.get("level"), "reason": "centre",
+                                  "figure": item.get("centre"), "stats": expected_centre})
+        if int(item.get("n") or 0) != int(source.get("n") or 0):
+            figure_issues.append({"level": item.get("level"), "reason": "n",
+                                  "figure": item.get("n"), "stats": source.get("n")})
+        if error_mode == "iqr":
+            want_lower, want_upper = source.get("q1"), source.get("q3")
+        else:
+            want_lower = round(float(source.get("mean")) - float(source.get("sd")), 6)
+            want_upper = round(float(source.get("mean")) + float(source.get("sd")), 6)
+        if (want_lower is None or want_upper is None
+                or abs(float(want_lower) - float(item.get("lower"))) > 1e-5
+                or abs(float(want_upper) - float(item.get("upper"))) > 1e-5):
+            figure_issues.append({"level": item.get("level"), "reason": "interval",
+                                  "figure": [item.get("lower"), item.get("upper")],
+                                  "stats": [want_lower, want_upper]})
+    if len(figure_spec.get("values") or []) != len(descriptive):
+        figure_issues.append({"reason": "value_count",
+                              "figure": len(figure_spec.get("values") or []),
+                              "stats": len(descriptive)})
+    meta_figure = figure_report.get("figure") or {}
+    fig_files = meta_figure.get("files") or []
+    formats = sorted({item.get("format") for item in fig_files})
+    file_problems = []
+    for item in fig_files:
+        path = Path(str(item.get("path", "")))
+        if not path.exists():
+            file_problems.append({"missing": str(path)})
+        elif item.get("bytes") not in (None, path.stat().st_size):
+            file_problems.append({"bytes_changed": str(path)})
+    primary = figure_report.get("primary_figure")
+    if not (primary and Path(primary).exists()):
+        file_problems.append({"missing_primary": primary})
+    if not {"pdf", "svg", "png"} <= set(formats):
+        file_problems.append({"formats": formats})
+    checks.append(_vcheck("figure_matches_stats",
+                          "图上数值、误差区间、格式与 stats.json 复算一致",
+                          not figure_issues and not file_problems,
+                          {"summary_mode": error_mode, "bars": len(figure_spec.get("values") or []),
+                           "formats": formats, "files": len(fig_files),
+                           "issues": figure_issues, "file_problems": file_problems}))
+
+    report_text = (work / "report.md").read_text(encoding="utf-8") if (work / "report.md").exists() else ""
+    recomputed = {"verified": False, "numbers_found": 0, "unmatched_count": 0, "unmatched": []}
+    if report_text and stats_doc and clean_report and import_report:
+        from s5_report import allowed_numbers, verify_numbers
+        allowed = allowed_numbers(stats_doc, clean_report, import_report)
+        recomputed = verify_numbers(report_text, allowed,
+                                    rules["report"].get("number_whitelist", []))
+        recomputed["allowed_number_count"] = len(allowed)
+    report_ok = (bool(report_verify) and report_verify.get("verified") is True
+                 and int(report_verify.get("unmatched_count") or 0) == 0
+                 and recomputed.get("verified") is True
+                 and int(recomputed.get("unmatched_count") or 0) == 0
+                 and int(recomputed.get("numbers_found") or 0) == int(report_verify.get("numbers_found") or 0)
+                 and int(recomputed.get("numbers_found") or 0) > 0
+                 and bool(report_text))
+    checks.append(_vcheck("report_recompute",
+                          "报告每个数字在 stats/clean/import 中可复算且与 report_verify 一致",
+                          report_ok,
+                          {"report_verify": report_verify, "independent": recomputed,
+                           "report_bytes": len(report_text.encode("utf-8")),
+                           "figure_named_in_report": bool(primary and Path(primary).name in report_text)}))
+
+    checks.append(_vcheck("checkpoints_and_result",
+                          "checkpoints.json 与顶层 result 一致",
+                          checkpoints_doc.get("verdict") in ("pass", "fail", "not_run")
+                          and result.get("checkpoints", {}).get("verdict") == checkpoints_doc.get("verdict"),
+                          {"checkpoints_verdict": checkpoints_doc.get("verdict"),
+                           "result_checkpoints": result.get("checkpoints")}))
+
+    failed = [check["id"] for check in checks if check["status"] != "pass"]
+    verdict = "pass" if (not failed and result.get("status") == "ok") else (
+        "fail" if failed and result.get("status") == "ok" else "incomplete")
+    doc = {
+        "schema_version": "1.0",
+        "case_id": result.get("case_id") or field_map.get("case_id"),
+        "status": verdict,
+        "result_status": result.get("status"),
+        "checks_total": len(checks),
+        "checks_passed": len(checks) - len(failed),
+        "checks_failed": failed,
+        "checks": checks,
+        "stage_statuses": stage_map,
+        "steps": {"steps": len(steps), "assertions_total": len(assertions),
+                  "assertions_passed": assertions_ok,
+                  "steps_file": "work/steps.jsonl"},
+        "numbers": {"report_numbers_found": recomputed.get("numbers_found"),
+                    "report_unmatched_count": recomputed.get("unmatched_count"),
+                    "report_verified": recomputed.get("verified"),
+                    "stats_rows": structure.get("n_rows"),
+                    "clean_rows": clean_rows, "imported_rows": imported_rows},
+        "units": {"outcome": outcome, "outcome_unit": outcome_unit,
+                  "policy": fm_unit.get("policy"), "ok": fm_unit.get("ok"),
+                  "mismatches": fm_unit.get("mismatches", [])},
+        "figure": {"formats": formats, "bars": len(figure_spec.get("values") or []),
+                   "summary_mode": error_mode, "dpi": meta_figure.get("dpi"),
+                   "primary_figure": Path(primary).name if primary else None},
+        "report": {"verify_verified": report_verify.get("verified"),
+                   "numbers_found": report_verify.get("numbers_found")},
+        "note": "independent pass over the files on disk; numbers/units/figure/report "
+                "are recomputed rather than copied from checkpoints.json",
+    }
+    write_json(outdir / "verification.json", doc)
     return doc
 
 

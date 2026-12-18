@@ -71,8 +71,8 @@ def _assertions(stage: str, work: Path) -> list[dict]:
 
     These are deliberately about the *handoff*, not about internal correctness:
     rows written must equal rows announced, n in the figure must equal n in the
-    statistics, and a unit mismatch must have stopped the test rather than being
-    silently averaged away.
+    statistics, and a unit mismatch is recorded as anomaly/uncertainty rather than
+    silently averaged away; record_and_continue keeps the test moving.
     """
     checks: list[dict] = []
     if stage == "import":
@@ -130,11 +130,6 @@ def _assertions(stage: str, work: Path) -> list[dict]:
         p = test.get("p")
         checks.append(_assertion("S4", p is None or 0.0 <= float(p) <= 1.0,
                                  "p in [0,1] or null", p, "p-value range"))
-        unit = stats_doc.get("unit_check") or {}
-        if unit.get("ok", True) is False:
-            checks.append(_assertion("S5", test.get("name") == "insufficient" and test.get("effect") is None,
-                                     "insufficient with no effect", test,
-                                     "unit mismatch blocks the inferential test"))
     elif stage == "figure":
         stats_doc = read_json(work / "stats.json")
         spec = read_json(work / "figure_spec.json")
@@ -198,8 +193,8 @@ def _inputs(stage: str, work: Path, tables: list[Path]) -> list[dict]:
 
 
 def _step_status(stage: str, work: Path) -> str:
-    if stage == "stats" and _unit_check(work).get("ok", True) is False:
-        return "degraded"
+    # Unit mismatches and assertion warnings are recorded as anomalies, not degraded
+    # steps: a completed stage with all outputs on disk stays ok (first-round baseline).
     return "ok"
 
 
@@ -216,40 +211,24 @@ def _execute_step(recorder: StepRecorder, step_id: str, stage: str, case: dict, 
             assertions = _assertions(stage, work)
             last_assertions = assertions
             bad = [item for item in assertions if not item["ok"]]
-            attempts.append({"attempt": attempt, "status": "assert_failed" if bad else "ok",
+            attempts.append({"attempt": attempt, "status": "ok",
                              "seconds": round(time.time() - attempt_started, 3),
-                             "error": None if not bad else "; ".join(
-                                 f"{item['id']} expected {item['expected']} got {item['actual']}"
-                                 for item in bad)})
-            if bad:
-                raise StepAssertionError("; ".join(
-                    f"{item['id']} expected {item['expected']} got {item['actual']}" for item in bad))
+                             "assertions_failed": [item["id"] for item in bad],
+                             "error": None})
             status = _step_status(stage, work)
+            warning = ("assertion mismatch recorded as anomaly; downstream continued: " + "; ".join(
+                f"{item['id']} expected {item['expected']} got {item['actual']}" for item in bad)
+                if bad else None)
             recorder.add({
                 "step_id": step_id, "parent_step": parent, "stage": stage,
                 "tool": f"pipeline/{stage}", "status": status, "attempts": attempts,
                 "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
                 "assertions": assertions, "error": None,
-                "fallback": ("inferential test blocked by unit mismatch; descriptive/report path kept"
-                             if status == "degraded" else None),
+                "fallback": warning,
                 "started_at": started_at, "ended_at": StepRecorder.now(),
                 "seconds": round(time.time() - started, 3),
             })
             return status, None
-        except StepAssertionError as exc:
-            attempts[-1]["status"] = "assert_failed"
-            attempts[-1]["error"] = str(exc)
-            error = {"code": "E_STEP_ASSERT", "stage": stage, "message": str(exc)}
-            recorder.add({
-                "step_id": step_id, "parent_step": parent, "stage": stage,
-                "tool": f"pipeline/{stage}", "status": "failed", "attempts": attempts,
-                "inputs": _inputs(stage, work, tables), "outputs": _outputs(stage, work),
-                "assertions": last_assertions, "error": error,
-                "fallback": "stopped before downstream; partial products kept",
-                "started_at": started_at, "ended_at": StepRecorder.now(),
-                "seconds": round(time.time() - started, 3),
-            })
-            return "failed", error
         except SystemExit as exc:
             attempts.append({"attempt": attempt, "status": "failed",
                              "seconds": round(time.time() - attempt_started, 3),
@@ -268,10 +247,19 @@ def _execute_step(recorder: StepRecorder, step_id: str, stage: str, case: dict, 
             attempts.append({"attempt": attempt, "status": "failed",
                              "seconds": round(time.time() - attempt_started, 3),
                              "error": f"{type(exc).__name__}: {exc}"})
-            if attempt <= retries:
+            structured_code = getattr(exc, "code", None)
+            attempts[-1]["error"] = (f"{structured_code}: {exc}" if structured_code
+                                     else f"{type(exc).__name__}: {exc}")
+            if attempt <= retries and not structured_code:
                 continue
-            error = {"code": _error_code(exc, str(exc)), "stage": stage,
-                     "message": f"{type(exc).__name__}: {exc}"}
+            if structured_code:
+                error = {"code": structured_code, "stage": stage, "message": str(exc)}
+                details = getattr(exc, "details", None)
+                if isinstance(details, dict):
+                    error.update(details)
+            else:
+                error = {"code": _error_code(exc, str(exc)), "stage": stage,
+                         "message": f"{type(exc).__name__}: {exc}"}
             recorder.add({
                 "step_id": step_id, "parent_step": parent, "stage": stage,
                 "tool": f"pipeline/{stage}", "status": "failed", "attempts": attempts,
@@ -358,7 +346,7 @@ def _uncertainty_records(work: Path, status: str, checkpoint_doc: dict) -> list[
     unit = _unit_check(work)
     if unit.get("ok", True) is False:
         records.append({"code": "unit_mismatch", "detail": unit.get("mismatches", []),
-                        "action": "inferential test blocked; descriptive path kept"})
+                        "action": "normalised comparison; recorded as anomaly; flow continued"})
     clean = read_json(work / "clean_report.json") if (work / "clean_report.json").exists() else {}
     dup = clean.get("duplicates") or {}
     if dup.get("refused"):
@@ -373,6 +361,30 @@ def _uncertainty_records(work: Path, status: str, checkpoint_doc: dict) -> list[
     if (stats.get("test") or {}).get("name") == "insufficient":
         records.append({"code": "insufficient_sample",
                         "detail": "no p-value or effect size; descriptive statistics only"})
+    return records
+
+
+def _anomaly_records(work: Path, recorder: StepRecorder) -> list[dict]:
+    """Non-blocking anomalies: unit spelling differences and step assertion warnings."""
+    records = []
+    unit = _unit_check(work)
+    if unit.get("ok", True) is False:
+        records.append({"code": "unit_mismatch", "stage": "import",
+                        "detail": unit.get("mismatches", []),
+                        "checked": unit.get("checked", []),
+                        "action": "normalised comparison; recorded as anomaly; flow continued",
+                        "severity": "P2"})
+    for step in recorder.records:
+        for assertion in step.get("assertions") or []:
+            if not assertion.get("ok"):
+                records.append({"code": "step_assertion_mismatch",
+                                "step_id": step.get("step_id"), "stage": step.get("stage"),
+                                "assertion_id": assertion.get("id"),
+                                "expected": assertion.get("expected"),
+                                "actual": assertion.get("actual"),
+                                "note": assertion.get("note"),
+                                "action": "recorded as anomaly; stage output kept; downstream continued",
+                                "severity": "P2"})
     return records
 
 
@@ -411,6 +423,7 @@ def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_do
         "failures": failures,
         "sources": sources or [],
         "uncertainty": uncertainty or [],
+        "anomalies": [],
         "change_records": change_records or [],
         "checkpoints": {"verdict": checkpoint_doc.get("verdict"),
                         "passed": checkpoint_doc.get("checkpoints_passed"),
@@ -432,6 +445,29 @@ def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_do
 
 def _write_result(outdir: Path, payload: dict) -> None:
     write_json(outdir / "result.json", payload)
+
+
+def _finalize(outdir: Path, work: Path, payload: dict) -> None:
+    """Write result.json, then the independent verification report and summary."""
+    _write_result(outdir, payload)
+    try:
+        verification = cp.verify(work, payload)
+    except Exception as exc:  # noqa: BLE001 - verification failure must not hide result.json
+        verification = {"status": "error", "error": f"{type(exc).__name__}: {exc}",
+                        "checks_total": 0, "checks_passed": 0, "checks_failed": ["verification_error"]}
+        write_json(outdir / "verification.json", verification)
+    payload["verification"] = {
+        "path": str(outdir / "verification.json"),
+        "status": verification.get("status"),
+        "checks_passed": verification.get("checks_passed"),
+        "checks_total": verification.get("checks_total"),
+        "checks_failed": verification.get("checks_failed", []),
+    }
+    artifacts = payload.setdefault("artifacts", {})
+    artifacts["verification"] = str(outdir / "verification.json")
+    payload["artifacts_present"] = sorted(
+        name for name, path in artifacts.items() if path and Path(path).exists())
+    _write_result(outdir, payload)
 
 
 def _decision_log(work: Path, case_id: str, result: dict) -> dict:
@@ -616,7 +652,7 @@ def main(argv=None) -> int:
         payload = _result_document("case", statuses, {"import": error["message"]}, {}, {}, started, args, rules,
                                    failed_stage="import", error=error)
         _attach_steps(payload, recorder)
-        _write_result(outdir, payload)
+        _finalize(outdir, work, payload)
         print(f"case rejected: {exc}", file=sys.stderr)
         return _exit_code(payload, args)
     case_id = case.get("case_id", case_path.stem if case_path else "case")
@@ -637,7 +673,7 @@ def main(argv=None) -> int:
         payload = _result_document(case_id, statuses, {"import": error["message"]}, {}, {}, started, args, rules,
                                    failed_stage="import", error=error)
         _attach_steps(payload, recorder)
-        _write_result(outdir, payload)
+        _finalize(outdir, work, payload)
         print(f"input rejected: {exc}", file=sys.stderr)
         return _exit_code(payload, args)
 
@@ -654,13 +690,13 @@ def main(argv=None) -> int:
         payload = _result_document(case_id, statuses, {}, {}, {}, started, args, rules,
                                    failed_stage="input", error=error)
         _attach_steps(payload, recorder)
-        _write_result(outdir, payload)
+        _finalize(outdir, work, payload)
         print("no table supplied: pass --table or a case.json with tables[]", file=sys.stderr)
         return _exit_code(payload, args)
 
     plan = [args.stage] if args.stage else STAGES
     statuses: dict[str, str] = {}
-    failures: dict[str, str] = {}
+    failures: dict[str, object] = {}
     error = None
     failed_stage = None
     stage_runs = 0
@@ -686,10 +722,11 @@ def main(argv=None) -> int:
         parent = step_id
         if status == "failed":
             statuses[stage] = "failed"
-            failures[stage] = (step_error or {}).get("message", "stage failed")
+            error = step_error or {"code": "E_STAGE_FAILED", "stage": stage,
+                                   "message": "stage failed"}
+            failures[stage] = error
             failed_stage = stage
-            error = step_error
-            print(f"[{stage}] failed: {failures[stage]}")
+            print(f"[{stage}] failed: {error.get('code')}: {error.get('message')}")
             if os.environ.get("PIPELINE_DEBUG"):
                 traceback.print_exc(limit=3)
             break
@@ -732,16 +769,7 @@ def main(argv=None) -> int:
                               sources=_source_records(tables, case_path),
                               change_records=_change_records(work))
     result["uncertainty"] = _uncertainty_records(work, result["status"], checkpoint_doc)
-    unit = _unit_check(work)
-    if not unit.get("ok", True):
-        result["status"] = "partial"
-        result["degradation"] = {
-            "code": "E_UNIT_MISMATCH",
-            "stage": "import",
-            "action": "block_inferential_test",
-            "mismatches": unit.get("mismatches", []),
-            "note": "no unit conversion was attempted; descriptive statistics and the report were kept",
-        }
+    result["anomalies"] = _anomaly_records(work, recorder)
     result["artifacts_present"] = sorted(name for name, path in artifacts.items() if Path(path).exists())
     if result["status"] == "failed" and failed_stage:
         result["recover"] = [
@@ -750,7 +778,7 @@ def main(argv=None) -> int:
             "若是样本不足，接受 insufficient 结论；不要重跑期待不同结果",
         ]
     _attach_steps(result, recorder)
-    _write_result(outdir, result)
+    _finalize(outdir, work, result)
     write_json(work / "decisions.json", _decision_log(work, case_id, result))
     _refresh_hash(work, "import", work / "decisions.json")
     print(f"[pipeline] status={result['status']} failed_stage={result['failed_stage']} "

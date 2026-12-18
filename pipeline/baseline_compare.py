@@ -38,6 +38,19 @@ RUBRIC = [
     ("numbers_traceable", "报告数字可追溯"),
     ("reproducible", "五段清单含哈希"),
 ]
+MANUAL_ACTIONS = [
+    "read_case_json_and_locate_table",
+    "infer_numeric_and_group_columns",
+    "groupby_mean_and_sd",
+    "run_student_ttest_if_two_groups",
+    "write_baseline_report",
+    "plot_bar_chart_png_100dpi",
+]
+SKILL_MANUAL_ACTIONS = [
+    "confirm_detected_roles",
+    "accept_rule_decisions_or_override",
+    "review_checkpoints_and_verification",
+]
 
 
 def _load(path: Path) -> dict:
@@ -121,6 +134,9 @@ def run_pipeline(case: Path, out: Path) -> dict:
     present = sum(1 for path in expected if path.exists())
     return {"status": result.get("status"), "elapsed": round(elapsed, 2), "returncode": proc.returncode,
             "stderr": proc.stderr[-500:], "steps": len(result.get("steps") or []),
+            "workflow": "skill_guided_5_stage",
+            "manual_steps": len(SKILL_MANUAL_ACTIONS),
+            "manual_actions": SKILL_MANUAL_ACTIONS,
             "errors": sum(1 for state in stages.values() if state in ("failed", "degraded")),
             "output_completeness": round(present / len(expected), 3)}
 
@@ -187,7 +203,9 @@ def run_baseline(case: Path, out: Path) -> dict:
         plt.close(fig)
 
     return {"status": "ok" if not errors else "partial", "elapsed": round(time.perf_counter() - started, 2),
-            "steps": 4, "errors": errors,
+            "steps": 4, "workflow": "no_skill_manual",
+            "manual_steps": len(MANUAL_ACTIONS), "manual_actions": MANUAL_ACTIONS,
+            "errors": errors,
             "output_completeness": round(sum(1 for name in (
                 "baseline_stats.json", "baseline_report.md", "baseline_figure.png")
                 if (out / name).exists()) / 3, 3)}
@@ -214,10 +232,16 @@ def main(argv=None) -> int:
             "baseline": {"score": baseline_score["score"], "points": baseline_score["points"],
                          "elapsed": baseline_run["elapsed"], "status": baseline_run["status"],
                          "steps": baseline_run.get("steps"), "errors": baseline_run.get("errors"),
+                         "workflow": baseline_run.get("workflow"),
+                         "manual_steps": baseline_run.get("manual_steps"),
+                         "manual_actions": baseline_run.get("manual_actions"),
                          "output_completeness": baseline_run.get("output_completeness")},
             "skill": {"score": skill_score["score"], "points": skill_score["points"],
                       "elapsed": skill_run["elapsed"], "status": skill_run["status"],
                       "steps": skill_run.get("steps"), "errors": skill_run.get("errors"),
+                      "workflow": skill_run.get("workflow"),
+                      "manual_steps": skill_run.get("manual_steps"),
+                      "manual_actions": skill_run.get("manual_actions"),
                       "output_completeness": skill_run.get("output_completeness")},
             "gap": skill_score["score"] - baseline_score["score"],
             "repairs_needed": sum(1 for key, _ in RUBRIC if not baseline_score["checks"][key]),
@@ -243,6 +267,34 @@ def main(argv=None) -> int:
                 sum(row["baseline"]["output_completeness"] for row in rows) / len(rows), 3),
             "skill_output_completeness_mean": round(
                 sum(row["skill"]["output_completeness"] for row in rows) / len(rows), 3),
+            "no_skill_manual_steps": sum(row["baseline"]["manual_steps"] for row in rows),
+            "skill_manual_steps": sum(row["skill"]["manual_steps"] for row in rows),
+            "baseline_repairs_total": sum(row["repairs_needed"] for row in rows),
+            "skill_repairs_total": sum(row["repairs_left_after"] for row in rows),
+        },
+        "manual_workflow_comparison": {
+            "no_skill": {
+                "label": "不加载 Skill 的人工流程（pandas/scipy/matplotlib 直做）",
+                "actions": MANUAL_ACTIONS,
+                "manual_steps_per_case": len(MANUAL_ACTIONS),
+                "total_manual_steps": sum(row["baseline"]["manual_steps"] for row in rows),
+                "total_seconds": round(sum(row["baseline"]["elapsed"] for row in rows), 2),
+                "repairs_total": sum(row["repairs_needed"] for row in rows),
+            },
+            "skill": {
+                "label": "加载 Skill 的五段流程 + 独立验证",
+                "actions": SKILL_MANUAL_ACTIONS,
+                "automatic_stage_count": 5,
+                "manual_steps_per_case": len(SKILL_MANUAL_ACTIONS),
+                "total_manual_steps": sum(row["skill"]["manual_steps"] for row in rows),
+                "total_seconds": round(sum(row["skill"]["elapsed"] for row in rows), 2),
+                "repairs_total": sum(row["repairs_left_after"] for row in rows),
+            },
+            "time_ratio": round(
+                sum(row["skill"]["elapsed"] for row in rows)
+                / max(sum(row["baseline"]["elapsed"] for row in rows), 1e-9), 2),
+            "note": "耗时来自同机同一三份 case 的实测 wall clock；人工步骤为流程中实际需要人工核对/返修的动作数，"
+                    "Skill 的自动五段不计入人工步骤；不把包内对照当作平台评分",
         },
         "note": "baseline is an independent pandas/scipy/matplotlib path; metrics are measured from its own output files",
     }

@@ -38,6 +38,7 @@
       "reproduce": {"type": "string"},
       "sources": {"type": "array"},
       "uncertainty": {"type": "array"},
+      "anomalies": {"type": "array"},
       "change_records": {"type": "array"},
       "steps_file": {"type": "string"},
       "steps": {"type": "array"},

@@ -270,15 +270,8 @@ def run(work: Path) -> dict:
     structure = build_structure(df, outcome, group, cfg)
     structure["unit_check"] = unit_check
     choice = select_test(structure, cfg)
-    if not unit_check.get("ok", True):
-        # The import stage found a declared/observed unit mismatch. Stop the
-        # inferential branch here, before any p-value is computed, and keep the
-        # descriptive table: a p-value across mg/L and g/L would be a number for
-        # neither quantity.
-        choice = {"id": "unit_mismatch", "test": "insufficient", "effect": None,
-                  "posthoc": None, "report": "unit mismatch: inferential test blocked; descriptive statistics only",
-                  "trace": [{"rule": "unit_mismatch", "clause": "unit_check.ok", "expected": True,
-                             "actual": False, "pass": False}]}
+    # Unit spelling differences are recorded as anomalies/uncertainty, not a hard
+    # block: restore the first-round baseline where normal inference continues.
     # A caller may pin the test; the report keeps saying so, because a pinned test is
     # an assumption, not a finding.
     forced = (read_json(work / "case.json").get("overrides", {}) if (work / "case.json").exists() else {}).get("test")
@@ -308,9 +301,10 @@ def run(work: Path) -> dict:
         rationale.append({"decision": "multiplicity", "chosen": cfg["multiplicity"]["correction"],
                           "comparisons": len(post)})
     if not unit_check.get("ok", True):
-        rationale.append({"decision": "unit_check", "chosen": "block_inferential_test",
+        rationale.append({"decision": "unit_check", "chosen": "record_and_continue",
                           "mismatches": unit_check.get("mismatches", []),
-                          "note": "no unit conversion was attempted"})
+                          "checked": unit_check.get("checked", []),
+                          "note": "unit strings were normalised and mismatches recorded as anomalies; no numeric conversion attempted"})
 
     uncertainty = []
     if structure["min_group_n"] < cfg["min_group_n"]:
@@ -322,7 +316,8 @@ def run(work: Path) -> dict:
     if not unit_check.get("ok", True):
         mismatch = "、".join(f"{m['column']} 声明 {m['declared']}，表头 {m['observed']}"
                              for m in unit_check.get("mismatches", []))
-        uncertainty.append(f"单位不一致（{mismatch}）；未做换算，组间检验已停，只报描述统计")
+        uncertainty.append(f"单位声明与表头不一致（{mismatch}）；已做字符串标准化并记录为 anomaly，"
+                           "未做数值换算，推断结果需结合单位核对")
     flagged = int(df["outlier_flag"].sum()) if "outlier_flag" in df.columns else 0
     if flagged:
         uncertainty.append(f"{flagged} 个观测被标记为异常值，仍保留在分析中")

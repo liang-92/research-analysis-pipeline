@@ -22,6 +22,27 @@ RULES = ROOT / "rules"
 ENCODINGS = ("utf-8-sig", "utf-8", "gb18030", "latin-1")
 
 
+class StructuredStageError(Exception):
+    """A domain failure that maps to an explicit error code and details."""
+    code = "E_STAGE_FAILED"
+
+    def __init__(self, message: str, **details):
+        super().__init__(message)
+        self.details = details
+
+
+class ValueParseError(StructuredStageError):
+    code = "E_VALUE_PARSE"
+
+
+class DuplicatePrimaryKeyError(StructuredStageError):
+    code = "DUPLICATE_PRIMARY_KEY"
+
+
+class FieldMissingError(StructuredStageError):
+    code = "E_FIELD_MISSING"
+
+
 def load_rules() -> dict:
     return {p.stem: yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(RULES.glob("*.yaml"))}
 

@@ -16,7 +16,7 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 
 - 需要预测、分类、回归建模或机器学习建模的任务（这里只有描述统计与组间检验）。
 - 无表格输入的任务（图片、纯文本、数据库连接串）。
-- 需要绘制除分组柱状图以外的图型；本包只输出 `bar_error` 一种图，复杂图型交给 `research-figure-render`。
+- 只输出 `bar_error`；复杂图型交给 `research-figure-render`。
 - 需要因果推断或试验设计（DID、倾向得分、功效分析）。
 
 ## 输入
@@ -44,29 +44,29 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 3. `s2_clean`：严格按 `rules/cleaning.yaml#order` 执行，每一步记录行数前后、删了哪些行、分布如何变化；删除比例超过 `max_drop_fraction` 时整段标 `partial`。
 4. `s3_stats`：先出结构描述量，再按 `rules/stats.yaml` 决策表选检验（student_t / welch_t / mann_whitney / anova / kruskal），报效应量与校正后的事后比较，全部写入 `stats.json`。
 5. `s4_figure`：由图规格从 `stats.json` 取数渲染 `bar_error`，显著性字母由事后比较表算出的最大团生成。
-6. `s5_report`：套 `rules/report.yaml` 模板，占位符只从 `stats.json` 取数；渲染后扫描全文数字，凡不能在 `stats`/`clean`/`import` 文档里找到、也不在 `number_whitelist` 里的，直接判 `partial` 并列出清单。
-7. 跑 `checkpoints.py` 的七个检查点，任一不过则 `result.json` 的 `status` 不是 `ok`。
+6. `s5_report`：套 `rules/report.yaml`，占位符只从 `stats.json` 取数；扫描全文数字，不能在 `stats`/`clean`/`import` 找到且不在 `number_whitelist` 的，判 `partial` 并列出清单。
+7. 跑 `checkpoints.py` 七检查点与 `checkpoints.verify`，写独立 `verification.json`；不过则 `status` 非 `ok`。
 
 单入口：`python pipeline.py --case <case.json> --out <dir>`；单段重跑加 `--stage`，续跑加 `--resume`。
 
 ## 输出
 
-- `result.json`：`case_id`、`status`（ok/partial/failed）、`sources`、`uncertainty`、`change_records`、`stages`（五段状态）、`failures`、`checkpoints`、`artifacts`、`budget`、`recover`、`steps_file`、`steps`、`step_index`、`degradation`。
-- 真实案例的字段与单位清单在 `reports/real-cases.md`；步骤记录样例在 `reports/real-cases.md` 的「附录：步骤记录样例（case_normal）」；四类失败分支的实测记录在 `reports/failure-branches.md` 与 `reports/failure-branches.json`。
-- `work/`：`field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*.png|svg|pdf`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`（决策日志，六个决策点）、`steps.jsonl`（一行一个步骤事件）。
+- `result.json`：`case_id`、`status`（ok/partial/failed）、`sources`、`uncertainty`、`anomalies`、`change_records`、`stages`（五段状态）、`failures`、`checkpoints`、`artifacts`、`artifacts_present`、`verification`、`budget`、`recover`、`steps_file`、`steps`、`step_index`、`degradation`。
+- 真实案例与步骤记录样例见 `reports/real-cases.md`；四类失败分支见 `reports/failure-branches.md` 与 `reports/failure-branches.json`。
+- `<out>/verification.json`：独立九项核验与数字/单位/图/报告复算；`work/`：`field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*.png|svg|pdf`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`（六个决策点）、`steps.jsonl`（一行一个步骤事件）。
 - 每个产物的哈希写在 `manifest.json`，`--resume` 时据此判断哪一段可以跳过。
 
 ## 失败与降级
 
 - 表缺失或无法解析：该段 `failed`，下游标 `skipped_failed_upstream`，保留已产出的中间文件，`result.json` 写明失败原因与错误码。
 - 缺 required role：`status=failed`，`error.code=E_FIELD_MISSING`，S1 `failed`，S2–S5 `skipped_failed_upstream`；不跳过该列继续。
-- 单位不一致：声明单位与表头单位不同时不做换算，`status=partial`，`degradation.code=E_UNIT_MISMATCH`，S3 `degraded`，`test=insufficient`、`p=null`、`effect=null`，描述统计、图与报告保留。
+- 单位不一致：先做字符串标准化（大小写、`μ/µ`、空白、`·`、`^`、上标、`a/b` 与 `a b-1`）；仍不同不换算，记录 `anomalies[].code=unit_mismatch` 与 uncertainty，不阻断推断、不降级 S3，`status` 仍由检查点决定。
 - 工具超时：外层 kill 停滞阶段，被 kill 的运行不写 `result.json`；去掉故障重跑成功后才算数，不复用被杀运行的中间态。
 - 退出码：平台路径**恒返回 0**，只要 `result.json` 写出（判分依据在文件里的 `status` / `failed_stage` / `error.code`，不在进程码）；CI 用 `--strict-exit` 才按 0/1/2 返回。
 - 样本量不足（任一组 < `min_group_n: 3` 或总计 < `min_total_n: 6`）：不编 p 值，检验名记为 `insufficient`，报告只给描述统计与图，图上不标显著性字母。
 - 删除比例超限：`status=partial`，`clean_report.json` 记录每步删除量与阈值，报告照实写"该步删除比例偏高"。
 - 报告出现无法溯源的数字：`status=partial`，`report_verify.json` 列出 `unmatched`，不静默通过。
-- 步骤间断言失败：不重试、不静默继续；当前 step 记 `failed`，下游 `skipped_failed_upstream`，`result.json` 写断言 id 与 expected/actual。
+- 步骤间断言不通过：记录到 `steps.jsonl.assertions` 的 `ok=false` 与 `result.json#anomalies`（`step_assertion_mismatch`），阶段输出保留、下游继续；只有阶段真正无法产出或抛错才 `failed`/`skipped_failed_upstream`，不伪造成功步骤。
 
 ## Agent 介入点
 
@@ -81,11 +81,11 @@ description: 把一份或几份实验数据表跑成可核对的分析报告：�
 | `figure_fallback` | 均值±误差还是中位数，取决于分组正态性 | `rules/figure.yaml` |
 | `partial_or_continue` | 看 `result.json#recover` 决定重试、降级还是接受 | 外部流程 |
 
-`confidence` 是判据余量的映射（越靠近阈值越低），不是概率。判分不读它，它只用来告诉调用方哪一步值得复核。
+`confidence` 是判据余量的映射（越靠近阈值越低），不是概率；它只提示调用方哪一步值得复核。
 
 ## 自查
 
-- `python selftest/run_selftest.py`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支、步骤契约与四类失败矩阵；默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段与解释器版本置 null，重跑字节一致，因此包内清单不变）；加 `--report <包外路径>` 可另存带墙钟计时的 live 报告。工作目录正常/异常退出都会清理，并断言包内清单未变。
+- `python selftest/run_selftest.py`：三案例 × 三轮，产物哈希逐轮比对，另跑续跑分支、步骤契约、断言异常策略与四类失败/异常矩阵；默认把 canonical 报告写到包内 `selftest/selftest_report.json`（墙钟字段与解释器版本置 null，重跑字节一致，因此包内清单不变）；加 `--report <包外路径>` 可另存带墙钟计时的 live 报告。工作目录正常/异常退出都会清理，并断言包内清单未变。
 - `python pipeline/contract_guard.py --case <case.json> --out <dir>`：四份契约（包、输入、结果、报告）逐条过；`RESULT_KEYS` 含 `steps_file`、`steps`。
 - `python pipeline/compliance_check.py`：文件数、单文件与总量、UTF-8、二进制、SKILL.md 体积、Python 可编译。
 - `python pipeline/baseline_compare.py --json <out.json> --out <dir>`：与裸基线同输入对照，输出 `gain_report.json`。

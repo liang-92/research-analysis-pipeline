@@ -68,10 +68,20 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 1.83,
+        "elapsed": 0.56,
         "status": "ok",
         "steps": 4,
         "errors": 0,
+        "workflow": "no_skill_manual",
+        "manual_steps": 6,
+        "manual_actions": [
+          "read_case_json_and_locate_table",
+          "infer_numeric_and_group_columns",
+          "groupby_mean_and_sd",
+          "run_student_ttest_if_two_groups",
+          "write_baseline_report",
+          "plot_bar_chart_png_100dpi"
+        ],
         "output_completeness": 1.0
       },
       "skill": {
@@ -88,10 +98,17 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 12.11,
+        "elapsed": 3.4,
         "status": "ok",
         "steps": 5,
         "errors": 0,
+        "workflow": "skill_guided_5_stage",
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_detected_roles",
+          "accept_rule_decisions_or_override",
+          "review_checkpoints_and_verification"
+        ],
         "output_completeness": 1.0
       },
       "gap": 90,
@@ -114,10 +131,20 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 0.87,
+        "elapsed": 0.35,
         "status": "ok",
         "steps": 4,
         "errors": 0,
+        "workflow": "no_skill_manual",
+        "manual_steps": 6,
+        "manual_actions": [
+          "read_case_json_and_locate_table",
+          "infer_numeric_and_group_columns",
+          "groupby_mean_and_sd",
+          "run_student_ttest_if_two_groups",
+          "write_baseline_report",
+          "plot_bar_chart_png_100dpi"
+        ],
         "output_completeness": 1.0
       },
       "skill": {
@@ -134,10 +161,17 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 11.97,
+        "elapsed": 3.7,
         "status": "ok",
         "steps": 5,
         "errors": 0,
+        "workflow": "skill_guided_5_stage",
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_detected_roles",
+          "accept_rule_decisions_or_override",
+          "review_checkpoints_and_verification"
+        ],
         "output_completeness": 1.0
       },
       "gap": 90,
@@ -160,10 +194,20 @@
           "numbers_traceable": 0,
           "reproducible": 0
         },
-        "elapsed": 0.22,
+        "elapsed": 0.08,
         "status": "ok",
         "steps": 4,
         "errors": 0,
+        "workflow": "no_skill_manual",
+        "manual_steps": 6,
+        "manual_actions": [
+          "read_case_json_and_locate_table",
+          "infer_numeric_and_group_columns",
+          "groupby_mean_and_sd",
+          "run_student_ttest_if_two_groups",
+          "write_baseline_report",
+          "plot_bar_chart_png_100dpi"
+        ],
         "output_completeness": 1.0
       },
       "skill": {
@@ -180,10 +224,17 @@
           "numbers_traceable": 10,
           "reproducible": 10
         },
-        "elapsed": 11.62,
+        "elapsed": 5.26,
         "status": "ok",
         "steps": 5,
         "errors": 0,
+        "workflow": "skill_guided_5_stage",
+        "manual_steps": 3,
+        "manual_actions": [
+          "confirm_detected_roles",
+          "accept_rule_decisions_or_override",
+          "review_checkpoints_and_verification"
+        ],
         "output_completeness": 1.0
       },
       "gap": 90,
@@ -194,15 +245,51 @@
   "baseline_mean": 10.0,
   "skill_mean": 100.0,
   "gain": 90.0,
-  "baseline_seconds": 2.92,
-  "skill_seconds": 35.7,
+  "baseline_seconds": 0.99,
+  "skill_seconds": 12.36,
   "metrics": {
     "baseline_steps": 12,
     "skill_steps": 15,
     "baseline_errors": 0,
     "skill_errors": 0,
     "baseline_output_completeness_mean": 1.0,
-    "skill_output_completeness_mean": 1.0
+    "skill_output_completeness_mean": 1.0,
+    "no_skill_manual_steps": 18,
+    "skill_manual_steps": 9,
+    "baseline_repairs_total": 27,
+    "skill_repairs_total": 0
+  },
+  "manual_workflow_comparison": {
+    "no_skill": {
+      "label": "不加载 Skill 的人工流程（pandas/scipy/matplotlib 直做）",
+      "actions": [
+        "read_case_json_and_locate_table",
+        "infer_numeric_and_group_columns",
+        "groupby_mean_and_sd",
+        "run_student_ttest_if_two_groups",
+        "write_baseline_report",
+        "plot_bar_chart_png_100dpi"
+      ],
+      "manual_steps_per_case": 6,
+      "total_manual_steps": 18,
+      "total_seconds": 0.99,
+      "repairs_total": 27
+    },
+    "skill": {
+      "label": "加载 Skill 的五段流程 + 独立验证",
+      "actions": [
+        "confirm_detected_roles",
+        "accept_rule_decisions_or_override",
+        "review_checkpoints_and_verification"
+      ],
+      "automatic_stage_count": 5,
+      "manual_steps_per_case": 3,
+      "total_manual_steps": 9,
+      "total_seconds": 12.36,
+      "repairs_total": 0
+    },
+    "time_ratio": 12.48,
+    "note": "耗时来自同机同一三份 case 的实测 wall clock；人工步骤为流程中实际需要人工核对/返修的动作数，Skill 的自动五段不计入人工步骤；不把包内对照当作平台评分"
   },
   "note": "baseline is an independent pandas/scipy/matplotlib path; metrics are measured from its own output files"
 }

@@ -123,7 +123,7 @@ python pipeline.py --case selftest/cases/case_normal.json --out "%TEMP%/b-sample
 ## 失败与重试的记法
 
 - 重试不新增 step，写在同一 step 的 `attempts` 列表：`clean_once` 故障 + `--retries 1` 时，S2 的 `attempts` 长度为 2，第一次 `RuntimeError: injected transient failure`，第二次 ok。
-- 单位不一致时 S3 的 `status=degraded`，`assertions` 中 S5 记录“单位不一致必须 `insufficient` 且无效应量”，`fallback` 写 `E_UNIT_MISMATCH`。
+- 单位不一致时先标准化字符串；仍不一致则记录 `anomalies[].code=unit_mismatch` 与 uncertainty，S3 保持 `ok` 并继续推断，不再降级为 partial。
 - 缺字段时 S1 `status=failed`，S2–S5 为 `skipped_failed_upstream`，`error.code=E_FIELD_MISSING`。
 - 超时被 kill 的运行不写 `result.json`；无故障重跑后 S1–S5 全部重新记录，不复用被杀运行的中间态。
 

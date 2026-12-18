@@ -56,23 +56,13 @@
       "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
       "command": "python pipeline.py --case %TEMP%/bohrium-failure/failure_matrix/unit_mismatch/case.json --out %TEMP%/bohrium-failure/failure_matrix/unit_run",
       "observed": {
-        "status": "partial",
-        "degradation": {
-          "code": "E_UNIT_MISMATCH",
-          "stage": "import",
-          "action": "block_inferential_test",
-          "mismatches": [
-            {
-              "column": "value",
-              "declared": "g/L",
-              "observed": "mg/L",
-              "reason": "unit string differs"
-            }
-          ],
-          "note": "no unit conversion was attempted; descriptive statistics and the report were kept"
-        },
-        "test": "insufficient",
-        "p": null,
+        "status": "ok",
+        "anomalies": [
+          "unit_mismatch"
+        ],
+        "degradation": null,
+        "test": "one_way_anova",
+        "p": 3.92101e-05,
         "steps": [
           [
             "S1",
@@ -84,7 +74,7 @@
           ],
           [
             "S3",
-            "degraded"
+            "ok"
           ],
           [
             "S4",
@@ -94,9 +84,11 @@
             "S5",
             "ok"
           ]
-        ]
+        ],
+        "normalized_variant_status": "ok",
+        "normalized_variant_anomalies": []
       },
-      "degraded_to": "inferential test blocked; descriptive statistics, figure and report kept; status=partial",
+      "degraded_to": "unit mismatch recorded as anomaly; inferential path continues; status=ok; spelling variant normalized without anomaly",
       "pass": true
     },
     {

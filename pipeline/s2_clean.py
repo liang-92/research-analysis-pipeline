@@ -19,18 +19,19 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import Stage, load_rules, natural_sort, read_json, update_manifest, write_json  # noqa: E402
+from common import (DuplicatePrimaryKeyError, Stage, ValueParseError, load_rules, natural_sort,
+                      read_json, update_manifest, write_json)  # noqa: E402
 
 
 def _distribution(df: pd.DataFrame, outcome: str, group: str | None) -> dict:
-    if group is None:
-        values = df[outcome].dropna().to_numpy(dtype=float)
+    if group is None or group not in df.columns:
+        values = pd.to_numeric(df[outcome], errors="coerce").dropna().to_numpy(dtype=float)
         return {"n": int(values.size),
                 "mean": round(float(values.mean()), 6) if values.size else None,
                 "median": round(float(np.median(values)), 6) if values.size else None}
     out = {}
     for level, block in df.groupby(group, sort=False):
-        values = block[outcome].dropna().to_numpy(dtype=float)
+        values = pd.to_numeric(block[outcome], errors="coerce").dropna().to_numpy(dtype=float)
         out[str(level)] = {"n": int(values.size),
                            "mean": round(float(values.mean()), 6) if values.size else None,
                            "median": round(float(np.median(values)), 6) if values.size else None}
@@ -41,7 +42,7 @@ def _flag_outliers(df: pd.DataFrame, outcome: str, group: str | None, cfg: dict)
     """MAD (or IQR) per level. Flags only; removing data is never automatic."""
     flags = pd.Series(False, index=df.index)
     detail = []
-    blocks = [(None, df)] if group is None else list(df.groupby(group, sort=False))
+    blocks = [(None, df)] if group is None or group not in df.columns else list(df.groupby(group, sort=False))
     for level, block in blocks:
         values = block[outcome].dropna()
         if values.size < 3:
@@ -93,8 +94,23 @@ def run(work: Path, case: dict | None = None) -> dict:
         rows_before = int(len(df))
         detail = {}
         if rule == "coerce_types":
-            unparsable = int(df[outcome].isna().sum())
-            detail = {"outcome_missing_or_unparsable": unparsable}
+            raw = df[outcome]
+            parsed = pd.to_numeric(raw, errors="coerce")
+            invalid_mask = raw.notna() & parsed.isna() & raw.astype(str).str.strip().ne("")
+            if invalid_mask.any():
+                bad = [i for i, flag in enumerate(invalid_mask.tolist()) if flag]
+                rows = [int(i) + 1 for i in bad]
+                lines = [int(i) + 2 for i in bad]
+                values = [str(raw.iloc[i]) for i in bad]
+                raise ValueParseError(
+                    f"outcome column '{outcome}' has {len(bad)} non-numeric value(s) "
+                    f"at data rows {rows[:10]} (file lines {lines[:10]})",
+                    column=outcome, column_name=outcome, rows=rows, row_numbers=rows,
+                    lines=lines, invalid_values=values[:10], count=len(bad),
+                )
+            df[outcome] = parsed
+            unparsable = int(parsed.isna().sum())
+            detail = {"outcome_missing_or_unparsable": unparsable, "coerced_numeric": True}
         elif rule == "drop_empty_columns":
             empties = [c for c in df.columns if df[c].isna().all()]
             df = df.drop(columns=empties)
@@ -102,7 +118,7 @@ def run(work: Path, case: dict | None = None) -> dict:
         elif rule == "drop_constant_columns":
             constants = [c for c in df.columns
                          if df[c].nunique(dropna=True) < cleaning["constants"]["min_distinct_for_variation"]]
-            constants = [c for c in constants if c != "outlier_flag"]
+            constants = [c for c in constants if c not in {key, group, outcome, "outlier_flag"}]
             df = df.drop(columns=constants)
             detail = {"dropped": constants}
         elif rule == "drop_duplicate_keys":
@@ -115,11 +131,17 @@ def run(work: Path, case: dict | None = None) -> dict:
                 # a "key" that repeats this often is a measurement, not an identifier.
                 dup_limit = cleaning["duplicates"]["max_drop_fraction"]
                 if removed_n / max(len(df), 1) > dup_limit:
-                    key_dedupe["refused"] = True
-                    detail = {"duplicates_removed": 0, "refused": True,
-                              "would_remove": removed_n, "limit": dup_limit,
-                              "note": "key repeats too often to be an identifier; rule skipped "
-                                      "and reported instead of halving the table"}
+                    key_dedupe.update(refused=True, action="rejected", would_remove=removed_n)
+                    dup_keys = list(dict.fromkeys(
+                        str(v) for v in df.loc[df.duplicated(subset=[key], keep=False), key].dropna().tolist()
+                    ))
+                    raise DuplicatePrimaryKeyError(
+                        f"duplicate primary key '{key}': {removed_n} of {len(df)} rows repeat "
+                        f"keys {dup_keys[:20]} above the {dup_limit:.0%} limit; rejected",
+                        keys=dup_keys[:50], keys_total=len(dup_keys), action="rejected",
+                        key=key, key_column=key, would_remove=removed_n, rows=int(len(df)),
+                        limit=dup_limit,
+                    )
                 else:
                     key_dedupe["applied"] = True
                     removed = df.loc[dup_mask, key].astype(str).tolist()[:20]
@@ -140,7 +162,8 @@ def run(work: Path, case: dict | None = None) -> dict:
                       "fraction": round(dropped / max(rows_before, 1), 4),
                       "limit": cleaning["missing"]["max_drop_fraction"]}
         elif rule == "flag_outliers":
-            flags, detail_rows = _flag_outliers(df, outcome, group, cleaning["outliers"])
+            flags, detail_rows = _flag_outliers(
+                df, outcome, group if group and group in df.columns else None, cleaning["outliers"])
             df["outlier_flag"] = flags.fillna(False)
             detail = {"flagged": int(df["outlier_flag"].sum()), "by_level": detail_rows,
                       "rule": f"{cleaning['outliers']['method']} {cleaning['outliers'].get('mad_threshold', '')}",
@@ -156,7 +179,8 @@ def run(work: Path, case: dict | None = None) -> dict:
             "rows_after": rows_after,
             "rows_removed": rows_before - rows_after,
             "detail": detail,
-            "distribution_after": _distribution(df, outcome, group) if rows_after else {},
+            "distribution_after": _distribution(
+                df, outcome, group if group and group in df.columns else None) if rows_after else {},
         })
 
     out = work / "clean.csv"
@@ -171,13 +195,14 @@ def run(work: Path, case: dict | None = None) -> dict:
         "outcome": outcome,
         "group": group,
         "before": before,
-        "after": {"rows": int(len(df)), "distribution": _distribution(df, outcome, group)},
+        "after": {"rows": int(len(df)),
+                  "distribution": _distribution(df, outcome, group if group and group in df.columns else None)},
         "ledger": ledger,
         "outliers": {"flagged": int(df["outlier_flag"].sum()) if "outlier_flag" in df else 0,
                      "method": cleaning["outliers"]["method"],
                      "action": cleaning["outliers"]["action"]},
         "duplicates": key_dedupe,
-        "levels": natural_sort(df[group].dropna()) if group else [],
+        "levels": natural_sort(df[group].dropna()) if group and group in df.columns else [],
         "drop_fraction": round(drop_fraction, 4),
     }
     write_json(work / "clean_report.json", report)

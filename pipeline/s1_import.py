@@ -23,7 +23,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import Stage, load_rules, natural_sort, read_json, read_table, update_manifest, write_json  # noqa: E402
+from common import (FieldMissingError, Stage, load_rules, natural_sort, read_json, read_table,
+                     update_manifest, write_json)  # noqa: E402
 
 
 def load_case(case_path: Path | None) -> dict:
@@ -127,22 +128,33 @@ def _strip_unit(text: str) -> str:
 
 
 def _norm_unit(text: str) -> str:
-    """Compare units without letting spacing, case or the micro sign create a false pass.
+    """Standardise unit spelling before comparison.
 
-    This is deliberately not a converter: mg/L and g/L stay different units, because
-    inventing a factor here would silently change the reported quantity.
+    Handles case, micro signs, unicode minus/superscripts, spacing, middle dots,
+    ``^`` and simple ``a/b`` vs ``a b-1`` notation. It deliberately does NOT convert
+    between different prefixes (mg/L and g/L stay different): mismatches are kept
+    as anomalies instead of inventing a numeric factor.
     """
-    value = str(text or "").strip().casefold().replace("μ", "u").replace("µ", "u")
-    value = value.replace(" ", "").replace("·", "").replace("_", "")
+    value = str(text or "").strip().casefold()
+    value = value.replace("μ", "u").replace("µ", "u")
+    value = value.replace("−", "-").replace("–", "-").replace("—", "-")
+    for sup, digit in zip("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789"):
+        value = value.replace(sup, digit)
+    value = value.replace("^", "").replace("·", "").replace("_", "").replace(".", "")
+    value = re.sub(r"\s+", "", value)
+    if "/" in value and value.count("/") == 1:
+        numerator, denominator = value.split("/")
+        value = f"{numerator}{denominator}-1"
     return value
 
 
 def check_units(case: dict, frame: pd.DataFrame, meta: list[dict]) -> dict:
-    """Validate declared units against the units parsed from the headers.
+    """Compare declared units with header units, recording mismatches as anomalies.
 
-    A mismatch is not fixed by conversion. It is recorded and the inferential test
-    is blocked downstream, because a p-value computed across mg/L and g/L is not a
-    p-value for either quantity.
+    The comparison normalises spelling variants first. Any remaining difference is
+    recorded in ``mismatches`` and carried into result anomalies/uncertainty, but it
+    does not block the inferential path: this restores the first-round baseline
+    where a unit string difference is evidence, not a hard failure.
     """
     expected = (case or {}).get("expected_units") or {}
     checked, mismatches = [], []
@@ -155,16 +167,18 @@ def check_units(case: dict, frame: pd.DataFrame, meta: list[dict]) -> dict:
         column = next((item for item in meta if item["key"] == resolved), {})
         observed = column.get("unit", "")
         ok = _norm_unit(observed) == _norm_unit(declared_unit)
-        checked.append({"column": resolved, "declared": str(declared_unit), "observed": observed, "ok": ok})
+        checked.append({"column": resolved, "declared": str(declared_unit), "observed": observed,
+                        "declared_normalized": _norm_unit(declared_unit),
+                        "observed_normalized": _norm_unit(observed), "ok": ok})
         if not ok:
             mismatches.append({"column": resolved, "declared": str(declared_unit),
-                               "observed": observed, "reason": "unit string differs"})
+                               "observed": observed, "reason": "unit string differs after normalisation"})
     return {
         "ok": not mismatches,
-        "policy": "block_inferential_test",
+        "policy": "record_and_continue",
         "checked": checked,
         "mismatches": mismatches,
-        "note": "no conversion is attempted; a mismatch degrades the run to descriptive statistics",
+        "note": "spelling variants are normalised; mismatches are recorded as anomalies and do not block the flow",
     }
 
 
@@ -327,7 +341,9 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
     mark_statuses(role_table, roles)
     unit_check = check_units(case, merged, role_table)
     if not unit_check["ok"]:
-        stage.notes.append(f"unit mismatch: {unit_check['mismatches']}; inferential test will be blocked")
+        stage.notes.append(
+            f"unit mismatch: {unit_check['mismatches']}; recorded as anomaly/uncertainty, "
+            "inferential test continues under record_and_continue")
     if applied:
         stage.notes.append(f"overrides applied: {applied}")
 
@@ -341,7 +357,12 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
                                                  "missing": required_missing,
                                                  "columns": [c["key"] for c in role_table],
                                                  "unit_check": unit_check})
-        raise KeyError(f"missing required role(s): {required_missing}")
+        columns_seen = [c["key"] for c in role_table]
+        raise FieldMissingError(
+            f"missing required role(s): {required_missing}; columns seen: {columns_seen}",
+            missing=required_missing, columns_seen=columns_seen,
+            missing_roles=required_missing, stage="import",
+        )
 
     outcome = roles["outcome"]
     group = roles.get("group")

@@ -5,15 +5,15 @@
   "package": {
     "expected": {
       "files": 50,
-      "total_bytes": 327238
+      "total_bytes": 383461
     },
     "before": {
       "files": 50,
-      "bytes": 327238
+      "bytes": 383461
     },
     "after": {
       "files": 50,
-      "bytes": 327238
+      "bytes": 383461
     },
     "unchanged": true,
     "note": "compliance.json is the frozen declaration; before/after are full file walks"
@@ -27,13 +27,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 40,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 24,
+            "clean_rows": 24,
+            "imported_rows": 24
+          },
+          "verification_units": {
+            "outcome": "response",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "18a32f3716db4c8f98bad6d55ee393d30ce24d303d9b73a0c56fce018e298c85",
-            "work/stats.json": "900c37802074486fbc72769a04066a0c317b10ed7a4477bec71a79c80547a8d6",
+            "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
+            "work/stats.json": "7c35bb97ce3b1e2f86b61cd8f125ff2e17de3a9c0f9b86522fa42ae83906b62e",
             "work/figure_spec.json": "96b57eef88790b0c38259d095d4ccd29c331bc6ad4b413594ec2c1f45c9f25e4",
             "work/report.md": "bb507d11c9823632632f140a6580e8d4502f2520e3af066d08b21eb9a67f83e7",
-            "work/figures/normal_bar_error.png": "a633628c6884cd42108e0ae1e3243709f5c78ca36653bccfea40ab587a9db3d9"
+            "work/figures/normal_bar_error.png": "469d37b07a7983d119ca87a8346f0bc26772a73951dd9c51a2841486f6ef8b64"
           },
           "checkpoint_shape": [
             [
@@ -71,13 +88,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 40,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 24,
+            "clean_rows": 24,
+            "imported_rows": 24
+          },
+          "verification_units": {
+            "outcome": "response",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "18a32f3716db4c8f98bad6d55ee393d30ce24d303d9b73a0c56fce018e298c85",
-            "work/stats.json": "900c37802074486fbc72769a04066a0c317b10ed7a4477bec71a79c80547a8d6",
+            "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
+            "work/stats.json": "7c35bb97ce3b1e2f86b61cd8f125ff2e17de3a9c0f9b86522fa42ae83906b62e",
             "work/figure_spec.json": "96b57eef88790b0c38259d095d4ccd29c331bc6ad4b413594ec2c1f45c9f25e4",
             "work/report.md": "bb507d11c9823632632f140a6580e8d4502f2520e3af066d08b21eb9a67f83e7",
-            "work/figures/normal_bar_error.png": "a633628c6884cd42108e0ae1e3243709f5c78ca36653bccfea40ab587a9db3d9"
+            "work/figures/normal_bar_error.png": "469d37b07a7983d119ca87a8346f0bc26772a73951dd9c51a2841486f6ef8b64"
           },
           "checkpoint_shape": [
             [
@@ -115,13 +149,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 40,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 24,
+            "clean_rows": 24,
+            "imported_rows": 24
+          },
+          "verification_units": {
+            "outcome": "response",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "18a32f3716db4c8f98bad6d55ee393d30ce24d303d9b73a0c56fce018e298c85",
-            "work/stats.json": "900c37802074486fbc72769a04066a0c317b10ed7a4477bec71a79c80547a8d6",
+            "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
+            "work/stats.json": "7c35bb97ce3b1e2f86b61cd8f125ff2e17de3a9c0f9b86522fa42ae83906b62e",
             "work/figure_spec.json": "96b57eef88790b0c38259d095d4ccd29c331bc6ad4b413594ec2c1f45c9f25e4",
             "work/report.md": "bb507d11c9823632632f140a6580e8d4502f2520e3af066d08b21eb9a67f83e7",
-            "work/figures/normal_bar_error.png": "a633628c6884cd42108e0ae1e3243709f5c78ca36653bccfea40ab587a9db3d9"
+            "work/figures/normal_bar_error.png": "469d37b07a7983d119ca87a8346f0bc26772a73951dd9c51a2841486f6ef8b64"
           },
           "checkpoint_shape": [
             [
@@ -157,6 +208,11 @@
       ],
       "hash_consistent": true,
       "checkpoints_stable": true,
+      "verification_status": [
+        "pass",
+        "pass",
+        "pass"
+      ],
       "reproducible": true
     },
     {
@@ -167,13 +223,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 97,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 47,
+            "clean_rows": 47,
+            "imported_rows": 54
+          },
+          "verification_units": {
+            "outcome": "读数",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "d5d0e5b2c4de3b0a223d0416d8bbf5fb7470158a8d7a0fafa6144180e878346c",
-            "work/stats.json": "cbac9c88143b7e9a03328588a11a2944682301e31642cdb35ada5c34d75bf531",
+            "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
+            "work/stats.json": "cc1f3dc8b53377ce385de3a0fd8c0fbe0711efe3dc84f33605898bd1067d9d64",
             "work/figure_spec.json": "77559cbe5ef89a033ddd316d694d24dfa116a0f846957d7c93092ca960fb9765",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
-            "work/figures/edge_bar_error.png": "bde6762d2f8e5810e784fece7ca3554d7c15ec476efbe36c98f82ee9069f12f0"
+            "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
           "checkpoint_shape": [
             [
@@ -211,13 +284,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 97,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 47,
+            "clean_rows": 47,
+            "imported_rows": 54
+          },
+          "verification_units": {
+            "outcome": "读数",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "d5d0e5b2c4de3b0a223d0416d8bbf5fb7470158a8d7a0fafa6144180e878346c",
-            "work/stats.json": "cbac9c88143b7e9a03328588a11a2944682301e31642cdb35ada5c34d75bf531",
+            "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
+            "work/stats.json": "cc1f3dc8b53377ce385de3a0fd8c0fbe0711efe3dc84f33605898bd1067d9d64",
             "work/figure_spec.json": "77559cbe5ef89a033ddd316d694d24dfa116a0f846957d7c93092ca960fb9765",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
-            "work/figures/edge_bar_error.png": "bde6762d2f8e5810e784fece7ca3554d7c15ec476efbe36c98f82ee9069f12f0"
+            "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
           "checkpoint_shape": [
             [
@@ -255,13 +345,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 97,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 47,
+            "clean_rows": 47,
+            "imported_rows": 54
+          },
+          "verification_units": {
+            "outcome": "读数",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "d5d0e5b2c4de3b0a223d0416d8bbf5fb7470158a8d7a0fafa6144180e878346c",
-            "work/stats.json": "cbac9c88143b7e9a03328588a11a2944682301e31642cdb35ada5c34d75bf531",
+            "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
+            "work/stats.json": "cc1f3dc8b53377ce385de3a0fd8c0fbe0711efe3dc84f33605898bd1067d9d64",
             "work/figure_spec.json": "77559cbe5ef89a033ddd316d694d24dfa116a0f846957d7c93092ca960fb9765",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
-            "work/figures/edge_bar_error.png": "bde6762d2f8e5810e784fece7ca3554d7c15ec476efbe36c98f82ee9069f12f0"
+            "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
           "checkpoint_shape": [
             [
@@ -297,6 +404,11 @@
       ],
       "hash_consistent": true,
       "checkpoints_stable": true,
+      "verification_status": [
+        "pass",
+        "pass",
+        "pass"
+      ],
       "reproducible": true
     },
     {
@@ -307,13 +419,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 37,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 8,
+            "clean_rows": 8,
+            "imported_rows": 8
+          },
+          "verification_units": {
+            "outcome": "value",
+            "outcome_unit": "unit",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "6f783fdcb13439ba57e828d9d5b2654fe3b0fe657157f429ef5e74800383b552",
-            "work/stats.json": "e7064a9ba7d733e2de89962191c26f64e011b96d08bb2883c2972250d035747f",
+            "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
+            "work/stats.json": "10e313a15dce2466451d9cd78832ffda3ced9a7c1de1830f4fe9c3b19dffa21d",
             "work/figure_spec.json": "c30b52a10d95a3ca016fcd2cb77d5a56ab76d52a3fe503573f4aa9ab65af9a3f",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
-            "work/figures/fault_bar_error.png": "9178d223194a08954a8e2a9a1d227277bc1f58055dd967d246edc0338aeab9d2"
+            "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
           "checkpoint_shape": [
             [
@@ -351,13 +480,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 37,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 8,
+            "clean_rows": 8,
+            "imported_rows": 8
+          },
+          "verification_units": {
+            "outcome": "value",
+            "outcome_unit": "unit",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "6f783fdcb13439ba57e828d9d5b2654fe3b0fe657157f429ef5e74800383b552",
-            "work/stats.json": "e7064a9ba7d733e2de89962191c26f64e011b96d08bb2883c2972250d035747f",
+            "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
+            "work/stats.json": "10e313a15dce2466451d9cd78832ffda3ced9a7c1de1830f4fe9c3b19dffa21d",
             "work/figure_spec.json": "c30b52a10d95a3ca016fcd2cb77d5a56ab76d52a3fe503573f4aa9ab65af9a3f",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
-            "work/figures/fault_bar_error.png": "9178d223194a08954a8e2a9a1d227277bc1f58055dd967d246edc0338aeab9d2"
+            "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
           "checkpoint_shape": [
             [
@@ -395,13 +541,30 @@
           "returncode": 0,
           "status": "ok",
           "checkpoints": "pass",
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_numbers": {
+            "report_numbers_found": 37,
+            "report_unmatched_count": 0,
+            "report_verified": true,
+            "stats_rows": 8,
+            "clean_rows": 8,
+            "imported_rows": 8
+          },
+          "verification_units": {
+            "outcome": "value",
+            "outcome_unit": "unit",
+            "policy": "record_and_continue",
+            "ok": true,
+            "mismatches": []
+          },
           "elapsed_seconds": null,
           "hashes": {
-            "work/clean.csv": "6f783fdcb13439ba57e828d9d5b2654fe3b0fe657157f429ef5e74800383b552",
-            "work/stats.json": "e7064a9ba7d733e2de89962191c26f64e011b96d08bb2883c2972250d035747f",
+            "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
+            "work/stats.json": "10e313a15dce2466451d9cd78832ffda3ced9a7c1de1830f4fe9c3b19dffa21d",
             "work/figure_spec.json": "c30b52a10d95a3ca016fcd2cb77d5a56ab76d52a3fe503573f4aa9ab65af9a3f",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
-            "work/figures/fault_bar_error.png": "9178d223194a08954a8e2a9a1d227277bc1f58055dd967d246edc0338aeab9d2"
+            "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
           "checkpoint_shape": [
             [
@@ -437,6 +600,11 @@
       ],
       "hash_consistent": true,
       "checkpoints_stable": true,
+      "verification_status": [
+        "pass",
+        "pass",
+        "pass"
+      ],
       "reproducible": true
     }
   ],
@@ -445,6 +613,7 @@
       "case": "normal",
       "first_status": "ok",
       "resume_status": "ok",
+      "verification_status": "pass",
       "first_wall_seconds": null,
       "resume_wall_seconds": null,
       "stage_runs_on_resume": 0,
@@ -460,6 +629,7 @@
       "case": "edge",
       "first_status": "ok",
       "resume_status": "ok",
+      "verification_status": "pass",
       "first_wall_seconds": null,
       "resume_wall_seconds": null,
       "stage_runs_on_resume": 0,
@@ -505,6 +675,16 @@
       "report"
     ],
     "artifacts_kept": true,
+    "verification_file": true,
+    "verification_status": "incomplete",
+    "verification_checks_failed": [
+      "artifacts",
+      "row_counts",
+      "units",
+      "figure_matches_stats",
+      "report_recompute",
+      "checkpoints_and_result"
+    ],
     "exit_code": 0,
     "strict_exit_code": 2,
     "strict_result_written": true,
@@ -532,7 +712,11 @@
         "report"
       ],
       "failures": {
-        "import": "FileNotFoundError: table not found: %TEMP%/bohrium-selftest/does_not_exist.csv"
+        "import": {
+          "code": "E_TABLE_MISSING",
+          "stage": "import",
+          "message": "FileNotFoundError: table not found: %TEMP%/bohrium-selftest/does_not_exist.csv"
+        }
       },
       "sources": [
         {
@@ -543,6 +727,7 @@
         }
       ],
       "uncertainty": [],
+      "anomalies": [],
       "change_records": [],
       "checkpoints": {
         "verdict": "not_run",
@@ -551,7 +736,8 @@
         "failed": []
       },
       "artifacts": {
-        "steps": "%TEMP%/bohrium-selftest/broken_run/work/steps.jsonl"
+        "steps": "%TEMP%/bohrium-selftest/broken_run/work/steps.jsonl",
+        "verification": "%TEMP%/bohrium-selftest/broken_run/verification.json"
       },
       "budget": {
         "wall_seconds": null,
@@ -574,7 +760,8 @@
         "stats"
       ],
       "artifacts_present": [
-        "steps"
+        "steps",
+        "verification"
       ],
       "recover": [
         "读 result.json#error.code=E_TABLE_MISSING，按 references/agent-contract.md 对应分支决定重试方式",
@@ -674,6 +861,20 @@
         "report": [
           "S5"
         ]
+      },
+      "verification": {
+        "path": "%TEMP%/bohrium-selftest/broken_run/verification.json",
+        "status": "incomplete",
+        "checks_passed": 3,
+        "checks_total": 9,
+        "checks_failed": [
+          "artifacts",
+          "row_counts",
+          "units",
+          "figure_matches_stats",
+          "report_recompute",
+          "checkpoints_and_result"
+        ]
       }
     },
     "pass": true
@@ -707,33 +908,39 @@
   },
   "duplicate_key_refusal": {
     "case": "duplicate_key_refusal",
-    "status": "ok",
-    "checkpoints_verdict": "pass",
-    "duplicate_check": {
-      "id": "duplicates",
-      "title": "重复行已去除；重复键按标识符/测量列分流",
-      "status": "pass",
-      "severity": "P1",
-      "evidence": {
-        "duplicate_keys_after": 20,
-        "duplicate_rows_after": 0,
-        "key_required_unique": false,
-        "key_status": "refused_measurement_key",
-        "key_dedupe": {
-          "key": "sample_id",
-          "attempted": true,
-          "applied": false,
-          "refused": true
-        },
-        "removed": 0
-      }
-    },
-    "key_dedupe": {
+    "status": "failed",
+    "error": {
+      "code": "DUPLICATE_PRIMARY_KEY",
+      "stage": "clean",
+      "message": "duplicate primary key 'sample_id': 20 of 30 rows repeat keys ['S01', 'S05', 'S04', 'S03', 'S02', 'S10', 'S09', 'S08', 'S07', 'S06'] above the 50% limit; rejected",
+      "keys": [
+        "S01",
+        "S05",
+        "S04",
+        "S03",
+        "S02",
+        "S10",
+        "S09",
+        "S08",
+        "S07",
+        "S06"
+      ],
+      "keys_total": 10,
+      "action": "rejected",
       "key": "sample_id",
-      "attempted": true,
-      "applied": false,
-      "refused": true
+      "key_column": "sample_id",
+      "would_remove": 20,
+      "rows": 30,
+      "limit": 0.5
     },
+    "stages": {
+      "import": "ok",
+      "clean": "failed",
+      "stats": "skipped_failed_upstream",
+      "figure": "skipped_failed_upstream",
+      "report": "skipped_failed_upstream"
+    },
+    "steps_file": true,
     "pass": true
   },
   "steps_contract": {
@@ -840,6 +1047,14 @@
     ],
     "pass": true
   },
+  "assertion_anomaly_policy": {
+    "status": "ok",
+    "error": null,
+    "step_status": "ok",
+    "assertion_ok": false,
+    "fallback": "assertion mismatch recorded as anomaly; downstream continued: X1 expected a got b",
+    "pass": true
+  },
   "failure_matrix": {
     "branches": [
       {
@@ -898,23 +1113,13 @@
         "prepare": "python selftest/make_fixtures.py --out %TEMP%/bohrium-failure",
         "command": "python pipeline.py --case %TEMP%/bohrium-failure/failure_matrix/unit_mismatch/case.json --out %TEMP%/bohrium-failure/failure_matrix/unit_run",
         "observed": {
-          "status": "partial",
-          "degradation": {
-            "code": "E_UNIT_MISMATCH",
-            "stage": "import",
-            "action": "block_inferential_test",
-            "mismatches": [
-              {
-                "column": "value",
-                "declared": "g/L",
-                "observed": "mg/L",
-                "reason": "unit string differs"
-              }
-            ],
-            "note": "no unit conversion was attempted; descriptive statistics and the report were kept"
-          },
-          "test": "insufficient",
-          "p": null,
+          "status": "ok",
+          "anomalies": [
+            "unit_mismatch"
+          ],
+          "degradation": null,
+          "test": "one_way_anova",
+          "p": 3.92101e-05,
           "steps": [
             [
               "S1",
@@ -926,7 +1131,7 @@
             ],
             [
               "S3",
-              "degraded"
+              "ok"
             ],
             [
               "S4",
@@ -936,9 +1141,28 @@
               "S5",
               "ok"
             ]
-          ]
+          ],
+          "normalized_variant_status": "ok",
+          "normalized_variant_anomalies": [],
+          "verification_status": "pass",
+          "verification_checks_failed": [],
+          "verification_units": {
+            "outcome": "value",
+            "outcome_unit": "mg/L",
+            "policy": "record_and_continue",
+            "ok": false,
+            "mismatches": [
+              {
+                "column": "value",
+                "declared": "g/L",
+                "observed": "mg/L",
+                "reason": "unit string differs after normalisation"
+              }
+            ]
+          },
+          "normalized_verification_status": "pass"
         },
-        "degraded_to": "inferential test blocked; descriptive statistics, figure and report kept; status=partial",
+        "degraded_to": "unit mismatch recorded as anomaly; inferential path continues; status=ok; spelling variant normalized without anomaly",
         "pass": true
       },
       {
@@ -956,6 +1180,156 @@
       }
     ],
     "all_passed": true
+  },
+  "verification_summary": {
+    "cases": [
+      {
+        "case": "normal",
+        "statuses": [
+          "pass",
+          "pass",
+          "pass"
+        ],
+        "checks_failed": [
+          [],
+          [],
+          []
+        ],
+        "numbers": {
+          "report_numbers_found": 40,
+          "report_unmatched_count": 0,
+          "report_verified": true,
+          "stats_rows": 24,
+          "clean_rows": 24,
+          "imported_rows": 24
+        },
+        "units": {
+          "outcome": "response",
+          "outcome_unit": "mg/L",
+          "policy": "record_and_continue",
+          "ok": true,
+          "mismatches": []
+        }
+      },
+      {
+        "case": "edge",
+        "statuses": [
+          "pass",
+          "pass",
+          "pass"
+        ],
+        "checks_failed": [
+          [],
+          [],
+          []
+        ],
+        "numbers": {
+          "report_numbers_found": 97,
+          "report_unmatched_count": 0,
+          "report_verified": true,
+          "stats_rows": 47,
+          "clean_rows": 47,
+          "imported_rows": 54
+        },
+        "units": {
+          "outcome": "读数",
+          "outcome_unit": "mg/L",
+          "policy": "record_and_continue",
+          "ok": true,
+          "mismatches": []
+        }
+      },
+      {
+        "case": "fault",
+        "statuses": [
+          "pass",
+          "pass",
+          "pass"
+        ],
+        "checks_failed": [
+          [],
+          [],
+          []
+        ],
+        "numbers": {
+          "report_numbers_found": 37,
+          "report_unmatched_count": 0,
+          "report_verified": true,
+          "stats_rows": 8,
+          "clean_rows": 8,
+          "imported_rows": 8
+        },
+        "units": {
+          "outcome": "value",
+          "outcome_unit": "unit",
+          "policy": "record_and_continue",
+          "ok": true,
+          "mismatches": []
+        }
+      }
+    ],
+    "failure_branch": {
+      "file": true,
+      "status": "incomplete",
+      "checks_failed": [
+        "artifacts",
+        "row_counts",
+        "units",
+        "figure_matches_stats",
+        "report_recompute",
+        "checkpoints_and_result"
+      ]
+    },
+    "unit_mismatch": {
+      "status": "ok",
+      "anomalies": [
+        "unit_mismatch"
+      ],
+      "degradation": null,
+      "test": "one_way_anova",
+      "p": 3.92101e-05,
+      "steps": [
+        [
+          "S1",
+          "ok"
+        ],
+        [
+          "S2",
+          "ok"
+        ],
+        [
+          "S3",
+          "ok"
+        ],
+        [
+          "S4",
+          "ok"
+        ],
+        [
+          "S5",
+          "ok"
+        ]
+      ],
+      "normalized_variant_status": "ok",
+      "normalized_variant_anomalies": [],
+      "verification_status": "pass",
+      "verification_checks_failed": [],
+      "verification_units": {
+        "outcome": "value",
+        "outcome_unit": "mg/L",
+        "policy": "record_and_continue",
+        "ok": false,
+        "mismatches": [
+          {
+            "column": "value",
+            "declared": "g/L",
+            "observed": "mg/L",
+            "reason": "unit string differs after normalisation"
+          }
+        ]
+      },
+      "normalized_verification_status": "pass"
+    }
   },
   "report_mode": "canonical",
   "canonical_note": "in-package report: wall-clock fields and interpreter version are nulled so reruns keep identical bytes; pass --report <path> for a live report with timings"
