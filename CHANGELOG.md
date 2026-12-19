@@ -1,5 +1,15 @@
 # 变更记录
 
+## v0.9.1 — 2026-12-19（本地修订轮，代码 0.2.11）
+
+- `pipeline/s4_figure.py` + `rules/stats.yaml`：新增 `boxplot_requested` 规则与 `overrides.chart`/任务文本图型请求路由；支持图型显式声明 `SUPPORTED_CHARTS`（bar_error/bar、time_series、scatter、correlation_heatmap、boxplot），缺前提或 unsupported 返回结构化失败 `E_UNSUPPORTED_CHART`（details 列出 supported_charts/selected/requested），不静默回退。
+- `pipeline/s4_figure.py#_box_spec` + `pipeline/viz.py#_render_boxplot`：箱线图由 stats 描述量（n/mean/median/q1/q3/min/max）+ clean.csv raw 的 Tukey 1.5×IQR 须与离群点生成 spec，记录 `chart_selection` 与 provenance，渲染三格式并保留离群点标注。
+- `pipeline/checkpoints.py`：verify 新增 `artifact_integrity`（读取 manifest.json 各 stage outputs path/sha256，磁盘缺失或哈希变化即 fail）；图值核对新增 boxplot 五数/离群点/level 对照；checkpoint_numbers_consistent 覆盖 boxplot；steps 断言下限按 group 角色 19/17 动态判定（无分组散点/热图不误报）；doc.figure 记 chart。
+- `pipeline.py`：figure 断言 F2 增加 boxplot 样本量同源分支；`pipeline/common.py` 新增 `UnsupportedChartError`。
+- `selftest/run_selftest.py`：新增 `check_chart_families`（四图型×3轮）、`check_error_code_failures`（六类错误码夹具×3轮，逐阶段断言）、`check_flag_positives`（unit_differences/near_duplicates 正例）、`check_tamper_verify`（篡改 stats.json/clean.csv 后 verify 拒绝并恢复）、`check_unsupported_chart`；resume 判据明确要求 `identical=true` 且 `stage_runs_on_resume=0`。
+- `SUBMISSION.md`/`RUBRIC.md`/`README.md`/`LIMITS.md`/`SKILL.md`：同步 v0.9.1 本地修订口径、四图型/错误码/flags/篡改/resume 证据，清理与公开同步清单不一致的旧口径；真实双 Agent 臂仍缺，`gain_report.json` 保持 non-agent、未验证、使用增益 0/N/A。
+- 文件数保持 50（新增夹具运行期生成于临时目录）；本轮仅本地修订，不重新发布、不提交平台，不写任何平台分数或预计分。
+
 ## v0.9.0 — 2026-12-19（交叉复核增强轮）
 
 - SKILL.md 压缩至 ≤7500 B，详情迁移 references/USAGE；保留合法 frontmatter。

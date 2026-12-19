@@ -588,6 +588,379 @@ def check_failure_matrix() -> dict:
     return payload
 
 
+
+def _write_table(path: Path, header: list[str], rows: list[list]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(header)
+        writer.writerows(rows)
+
+
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def check_chart_families() -> dict:
+    """time_series, scatter, correlation_heatmap and boxplot, three rounds each."""
+    base = TMP / "chart_families"
+    base.mkdir(parents=True, exist_ok=True)
+    recipes = {}
+    ts_rows = []
+    for day in range(1, 5):
+        for gi, group in enumerate(("A", "B", "C")):
+            ts_rows.append([f"2026-01-{day:02d}", group, round(5.0 + day * 0.5 + gi * 1.1, 2)])
+    recipes["time_series"] = {
+        "header": ["time", "group", "response (mg/L)"], "rows": ts_rows,
+        "overrides": {"outcome": "response", "group": "group"}, "chart": "time_series",
+        "effect_ci": "ok",
+    }
+    sc_rows = [[round(1.0 + i * 0.5, 2), round(10 + i * 1.3 + (i % 3) * 0.4, 2)] for i in range(1, 11)]
+    recipes["scatter"] = {
+        "header": ["dose", "response"], "rows": sc_rows,
+        "overrides": {"outcome": "response"}, "chart": "scatter", "effect_ci": "not_applicable",
+    }
+    hm_rows = [[round(1 + i * 0.3, 2), round(4 + i * 0.7 + (i % 4) * 0.5, 2),
+                round(9 - i * 0.2 + (i % 3) * 0.8, 2)] for i in range(1, 13)]
+    recipes["correlation_heatmap"] = {
+        "header": ["x1", "x2", "x3"], "rows": hm_rows,
+        "overrides": {"outcome": "x1"}, "chart": "correlation_heatmap", "effect_ci": "not_applicable",
+    }
+    bx_rows = []
+    for gi, group in enumerate(("control", "treated")):
+        values = [10.1, 11.2, 12.4, 10.8, 11.9, 12.7, 11.3, 12.0] + ([35.0] if gi == 1 else [])
+        for i, value in enumerate(values):
+            bx_rows.append([f"{group[:2]}{i}", group, round(value + gi * 2.0, 2)])
+    recipes["boxplot"] = {
+        "header": ["sample_id", "group", "response (mg/L)"], "rows": bx_rows,
+        "overrides": {"outcome": "response", "group": "group", "chart": "boxplot"},
+        "chart": "boxplot", "effect_ci": "ok",
+    }
+    cases = {}
+    for family, recipe in recipes.items():
+        case_dir = base / family
+        case_dir.mkdir(parents=True, exist_ok=True)
+        _write_table(case_dir / "data.csv", recipe["header"], recipe["rows"])
+        case = {"case_id": f"chart_{family}", "tables": ["data.csv"], "overrides": recipe["overrides"]}
+        (case_dir / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
+        rounds = []
+        for index in range(1, ROUNDS + 1):
+            out = base / f"{family}_r{index}"
+            if out.exists():
+                shutil.rmtree(out)
+            run = run_pipeline(case_dir / "case.json", out)
+            result = run["result"]
+            spec = _read_json(out / "work" / "figure_spec.json")
+            fig_report = _read_json(out / "work" / "figure_report.json")
+            verification = _read_json(out / "verification.json")
+            stats = _read_json(out / "work" / "stats.json")
+            primary = fig_report.get("primary_figure")
+            hashes = {
+                "figure_spec": sha256(out / "work" / "figure_spec.json") if (out / "work" / "figure_spec.json").exists() else None,
+                "stats": sha256(out / "work" / "stats.json") if (out / "work" / "stats.json").exists() else None,
+                "png": sha256(Path(primary)) if primary and Path(primary).exists() else None,
+            }
+            ci = ((stats.get("test") or {}).get("effect_ci") or {})
+            wants_ci = recipe["effect_ci"] == "ok"
+            ci_ok = (ci.get("status") == "ok" and ci.get("method") and ci.get("seed") is not None
+                     and int(ci.get("resamples") or 0) > 0 and int(sum(ci.get("sample_n") or [])) > 0
+                     and ci.get("lower") is not None and ci.get("upper") is not None) if wants_ci else (
+                ci.get("status") == "not_applicable"
+                and any(item.get("code") == "effect_ci_not_applicable" for item in (stats.get("limits") or [])))
+            rounds.append({
+                "round": index,
+                "status": result.get("status"),
+                "chart": spec.get("chart"),
+                "selection_rule": (spec.get("chart_selection") or {}).get("rule"),
+                "checkpoints": (result.get("checkpoints") or {}).get("verdict"),
+                "verification_status": verification.get("status"),
+                "verification_checks_failed": verification.get("checks_failed", []),
+                "effect_ci_status": ci.get("status"),
+                "effect_ci_method": ci.get("method"),
+                "effect_ci_seed": ci.get("seed"),
+                "effect_ci_resamples": ci.get("resamples"),
+                "effect_ci_sample_n": ci.get("sample_n"),
+                "effect_ci_assertion": ci_ok,
+                "limits": [item.get("code") for item in (result.get("limits") or [])],
+                "hashes": hashes,
+            })
+        hashes_equal = all(r["hashes"] == rounds[0]["hashes"] for r in rounds[1:])
+        passed = all(
+            r["status"] == "ok" and r["chart"] == recipe["chart"] and r["checkpoints"] == "pass"
+            and r["verification_status"] == "pass" and not r["verification_checks_failed"] and r["effect_ci_assertion"]
+            for r in rounds) and hashes_equal
+        cases[family] = {"expected_chart": recipe["chart"], "rounds": rounds,
+                         "hashes_identical": hashes_equal, "pass": passed}
+    return {"cases": cases, "rounds_per_case": ROUNDS, "pass": all(item["pass"] for item in cases.values())}
+
+
+def check_error_code_failures() -> dict:
+    """Six error-code fixtures, each run three times, asserting the exact failing stage."""
+    base = TMP / "error_codes"
+    base.mkdir(parents=True, exist_ok=True)
+    fixtures = {}
+
+    def setup_empty(case_dir: Path):
+        (case_dir / "data.csv").write_bytes(b"")
+        return {"case_id": "err_empty", "tables": ["data.csv"]}
+
+    def setup_field(case_dir: Path):
+        _write_table(case_dir / "data.csv", ["sample_id", "group", "response (mg/L)"],
+                     [["S1", "A", 1.0], ["S2", "A", 2.0], ["S3", "B", 3.0], ["S4", "B", 4.0]])
+        return {"case_id": "err_field", "tables": ["data.csv"], "overrides": {"outcome": "absent_col"}}
+
+    def setup_type(case_dir: Path):
+        _write_table(case_dir / "data.csv", ["sample_id", "group", "response (mg/L)"],
+                     [["S1", "A", "bad"], ["S2", "A", "pending"], ["S3", "B", 10.2],
+                      ["S4", "B", 10.5], ["S5", "B", 11.0]])
+        return {"case_id": "err_type", "tables": ["data.csv"],
+                "overrides": {"outcome": "response", "group": "group"}}
+
+    def setup_divzero(case_dir: Path):
+        rows = [[f"S{i}", group, 5.0] for i, group in enumerate(["A"] * 4 + ["B"] * 4)]
+        _write_table(case_dir / "data.csv", ["sample_id", "group", "response (mg/L)"], rows)
+        return {"case_id": "err_divzero", "tables": ["data.csv"],
+                "overrides": {"outcome": "response", "group": "group", "test": "student_t"}}
+
+    def setup_encoding(case_dir: Path):
+        (case_dir / "data.csv").write_bytes(b"\x00\xff\xfe\x80not a csv\x00\x01")
+        return {"case_id": "err_encoding", "tables": ["data.csv"]}
+
+    def setup_sqlite(case_dir: Path):
+        (case_dir / "broken.sqlite").write_bytes(b"SQLite format 3\x00" + b"\x00garbage" * 20)
+        return {"case_id": "err_sqlite", "tables": ["broken.sqlite"]}
+
+    specs = [
+        ("empty_table", "E_EMPTY_TABLE", "import", setup_empty),
+        ("field_missing", "E_FIELD_MISSING", "import", setup_field),
+        ("type_mismatch", "E_VALUE_PARSE", "clean", setup_type),
+        ("division_by_zero", "E_DIVISION_BY_ZERO", "stats", setup_divzero),
+        ("encoding_error", "E_ENCODING", "import", setup_encoding),
+        ("sqlite_connection", "E_SQLITE_CONNECTION", "import", setup_sqlite),
+    ]
+    stages = ["import", "clean", "stats", "figure", "report"]
+    for name, expected_code, expected_stage, setup in specs:
+        case_dir = base / name
+        case_dir.mkdir(parents=True, exist_ok=True)
+        case = setup(case_dir)
+        (case_dir / "case.json").write_text(json.dumps(case, ensure_ascii=False, indent=2), encoding="utf-8")
+        runs = []
+        for index in range(1, ROUNDS + 1):
+            out = base / f"{name}_r{index}"
+            if out.exists():
+                shutil.rmtree(out)
+            run = run_pipeline(case_dir / "case.json", out)
+            result = run["result"]
+            expected_stages = {}
+            fail_pos = stages.index(expected_stage)
+            for pos, stage in enumerate(stages):
+                expected_stages[stage] = ("ok" if pos < fail_pos else
+                                          "failed" if pos == fail_pos else "skipped_failed_upstream")
+            row = {
+                "round": index,
+                "status": result.get("status"),
+                "failed_stage": result.get("failed_stage"),
+                "error_code": (result.get("error") or {}).get("code"),
+                "error_stage": (result.get("error") or {}).get("stage"),
+                "failure_entry_code": ((result.get("failures") or {}).get(expected_stage) or {}).get("code"),
+                "stages": result.get("stages"),
+                "expected_stages": expected_stages,
+                "has_result_json": (out / "result.json").exists(),
+            }
+            row["assertions"] = {
+                "status_failed": row["status"] == "failed",
+                "failed_stage": row["failed_stage"] == expected_stage,
+                "error_code": row["error_code"] == expected_code and row["error_stage"] == expected_stage,
+                "failure_entry": row["failure_entry_code"] == expected_code,
+                "stage_matrix": row["stages"] == expected_stages,
+                "result_written": row["has_result_json"],
+            }
+            row["passed"] = all(row["assertions"].values())
+            runs.append(row)
+        stable = all(run["status"] == runs[0]["status"] and run["failed_stage"] == runs[0]["failed_stage"]
+                     and run["error_code"] == runs[0]["error_code"] for run in runs[1:])
+        fixtures[name] = {
+            "expected_code": expected_code, "expected_stage": expected_stage,
+            "runs": runs, "runs_required": ROUNDS, "stable": stable,
+            "pass": stable and all(run["passed"] for run in runs),
+        }
+    return {"fixtures": fixtures, "runs_per_case": ROUNDS,
+            "pass": all(item["pass"] for item in fixtures.values())}
+
+
+def check_flag_positives() -> dict:
+    """Positive assertions for stats.flags.unit_differences and near_duplicates."""
+    base = TMP / "flag_positives"
+    base.mkdir(parents=True, exist_ok=True)
+    results = {}
+
+    unit_dir = base / "unit_difference"
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    _write_table(unit_dir / "data.csv", ["sample_id", "group", "response (g/L)"], [
+        [f"S{i}", "A" if i <= 4 else "B", round(10.4 + i * 0.4, 2)] for i in range(1, 9)])
+    unit_case = {"case_id": "flag_unit", "tables": ["data.csv"], "expected_units": {"response": "mg/L"}}
+    (unit_dir / "case.json").write_text(json.dumps(unit_case, ensure_ascii=False), encoding="utf-8")
+    unit_out = base / "unit_difference_out"
+    unit_run = run_pipeline(unit_dir / "case.json", unit_out)
+    unit_result = unit_run["result"]
+    unit_stats = _read_json(unit_out / "work" / "stats.json")
+    unit_ver = _read_json(unit_out / "verification.json")
+    unit_cp = _read_json(unit_out / "work" / "checkpoints.json")
+    unit_flags = (unit_stats.get("flags") or {}).get("unit_differences") or {}
+    unit_ver_checks = {item.get("id"): item for item in unit_ver.get("checks", [])}
+    unit_ok = (unit_result.get("status") == "ok" and unit_ver.get("status") == "pass"
+               and unit_cp.get("verdict") == "pass"
+               and unit_flags.get("present") is True and int(unit_flags.get("count") or 0) >= 1
+               and any(item.get("code") == "unit_differences_recorded_no_conversion"
+                       for item in (unit_result.get("limits") or []))
+               and (unit_ver_checks.get("effect_ci_and_flags") or {}).get("status") == "pass")
+    results["unit_differences"] = {
+        "pass": unit_ok, "status": unit_result.get("status"), "verification": unit_ver.get("status"),
+        "checkpoints": unit_cp.get("verdict"), "flag": unit_flags,
+        "limits": [item.get("code") for item in (unit_result.get("limits") or [])],
+        "verification_failed": unit_ver.get("checks_failed", []),
+    }
+
+    near_dir = base / "near_duplicates"
+    near_dir.mkdir(parents=True, exist_ok=True)
+    _write_table(near_dir / "data.csv", ["group", "response (mg/L)"], [
+        ["A", 10.0], ["A", 10.02], ["A", 12.1], ["B", 8.1], ["B", 9.2], ["B", 10.4]])
+    near_case = {"case_id": "flag_near", "tables": ["data.csv"]}
+    (near_dir / "case.json").write_text(json.dumps(near_case, ensure_ascii=False), encoding="utf-8")
+    near_out = base / "near_duplicates_out"
+    near_run = run_pipeline(near_dir / "case.json", near_out)
+    near_result = near_run["result"]
+    near_clean = _read_json(near_out / "work" / "clean_report.json")
+    near_stats = _read_json(near_out / "work" / "stats.json")
+    near_ver = _read_json(near_out / "verification.json")
+    near_cp = _read_json(near_out / "work" / "checkpoints.json")
+    near_meta = near_clean.get("near_duplicates") or {}
+    near_flag = (near_stats.get("flags") or {}).get("approximate_duplicates") or {}
+    near_ver_checks = {item.get("id"): item for item in near_ver.get("checks", [])}
+    near_ok = (near_result.get("status") == "ok" and near_ver.get("status") == "pass"
+               and near_cp.get("verdict") == "pass"
+               and int(near_meta.get("flagged_pairs") or 0) >= 1
+               and near_flag.get("present") is True
+               and int(near_flag.get("count") or 0) == int(near_meta.get("flagged_pairs") or 0)
+               and (near_clean.get("before") or {}).get("rows") == (near_clean.get("after") or {}).get("rows")
+               and any(item.get("code") == "approximate_duplicates_flagged"
+                       for item in (near_result.get("limits") or []))
+               and (near_ver_checks.get("effect_ci_and_flags") or {}).get("status") == "pass")
+    results["near_duplicates"] = {
+        "pass": near_ok, "status": near_result.get("status"), "verification": near_ver.get("status"),
+        "checkpoints": near_cp.get("verdict"), "clean_report": near_meta, "flag": near_flag,
+        "rows_before": (near_clean.get("before") or {}).get("rows"),
+        "rows_after": (near_clean.get("after") or {}).get("rows"),
+        "limits": [item.get("code") for item in (near_result.get("limits") or [])],
+        "verification_failed": near_ver.get("checks_failed", []),
+    }
+    results["pass"] = unit_ok and near_ok
+    return results
+
+
+def check_tamper_verify() -> dict:
+    """Tampering stats.json or clean.csv must make pipeline.checkpoints.verify fail."""
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    import checkpoints as cp  # noqa: PLC0415
+
+    base = TMP / "tamper_verify"
+    base.mkdir(parents=True, exist_ok=True)
+    case_dir = base / "case"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    _write_table(case_dir / "data.csv", ["sample_id", "group", "response (mg/L)"], [
+        [f"S{i}", "A" if i <= 4 else "B", round(10.0 + i * 0.7, 2)] for i in range(1, 9)])
+    (case_dir / "case.json").write_text(json.dumps({"case_id": "tamper_case", "tables": ["data.csv"]}),
+                                        encoding="utf-8")
+    out = base / "out"
+    run = run_pipeline(case_dir / "case.json", out)
+    result = run["result"]
+    work = out / "work"
+    baseline = cp.verify(work, result)
+    stats_path, clean_path = work / "stats.json", work / "clean.csv"
+    stats_orig, clean_orig = stats_path.read_bytes(), clean_path.read_bytes()
+    checks = {"baseline_status": result.get("status"), "baseline_verify": baseline.get("status"),
+              "baseline_failed": baseline.get("checks_failed", [])}
+
+    stats_doc = json.loads(stats_orig.decode("utf-8"))
+    if stats_doc.get("descriptive"):
+        stats_doc["descriptive"][0]["mean"] = round(float(stats_doc["descriptive"][0]["mean"]) + 5.0, 6)
+    stats_path.write_text(json.dumps(stats_doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    stats_ver = cp.verify(work, result)
+    stats_path.write_bytes(stats_orig)
+    checks["stats_tamper"] = {
+        "verdict": stats_ver.get("status"), "failed": stats_ver.get("checks_failed", []),
+        "rejected": stats_ver.get("status") == "fail" and "artifact_integrity" in stats_ver.get("checks_failed", []),
+    }
+
+    clean_rows = list(csv.reader(clean_orig.decode("utf-8").splitlines()))
+    if len(clean_rows) >= 2:
+        header = clean_rows[0]
+        target = next((i for i, name in enumerate(header) if name.startswith("response")), None)
+        if target is not None:
+            clean_rows[1][target] = str(round(float(clean_rows[1][target]) + 3.0, 6))
+        else:
+            for i, value in enumerate(clean_rows[1]):
+                try:
+                    float(value)
+                    clean_rows[1][i] = str(round(float(value) + 3.0, 6))
+                    break
+                except ValueError:
+                    continue
+    with clean_path.open("w", newline="", encoding="utf-8") as handle:
+        csv.writer(handle).writerows(clean_rows)
+    csv_ver = cp.verify(work, result)
+    clean_path.write_bytes(clean_orig)
+    checks["csv_tamper"] = {
+        "verdict": csv_ver.get("status"), "failed": csv_ver.get("checks_failed", []),
+        "rejected": csv_ver.get("status") == "fail" and "artifact_integrity" in csv_ver.get("checks_failed", []),
+    }
+    restored = cp.verify(work, result)
+    checks["restored"] = {"verdict": restored.get("status"), "failed": restored.get("checks_failed", [])}
+    checks["pass"] = (checks["baseline_status"] == "ok" and checks["baseline_verify"] == "pass"
+                      and checks["stats_tamper"]["rejected"] and checks["csv_tamper"]["rejected"]
+                      and restored.get("status") == "pass" and not restored.get("checks_failed"))
+    return checks
+
+
+def check_unsupported_chart() -> dict:
+    """An unsupported requested chart returns structured failed at stage 4, never silent bar fallback."""
+    base = TMP / "unsupported_chart"
+    base.mkdir(parents=True, exist_ok=True)
+    case_dir = base / "case"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    _write_table(case_dir / "data.csv", ["sample_id", "group", "response (mg/L)"], [
+        [f"S{i}", "A" if i <= 4 else "B", round(10.0 + i * 0.7, 2)] for i in range(1, 9)])
+    case = {"case_id": "unsupported_pie", "tables": ["data.csv"],
+            "overrides": {"outcome": "response", "group": "group", "chart": "pie"}}
+    (case_dir / "case.json").write_text(json.dumps(case, ensure_ascii=False), encoding="utf-8")
+    rounds = []
+    for index in range(1, ROUNDS + 1):
+        out = base / f"r{index}"
+        run = run_pipeline(case_dir / "case.json", out)
+        result = run["result"]
+        error = result.get("error") or {}
+        row = {
+            "round": index, "status": result.get("status"), "failed_stage": result.get("failed_stage"),
+            "error_code": error.get("code"), "error_stage": error.get("stage"),
+            "supported_charts": error.get("supported_charts"),
+            "failure_entry_code": ((result.get("failures") or {}).get("figure") or {}).get("code"),
+            "stages": result.get("stages"),
+        }
+        row["assertions"] = {
+            "status_failed": row["status"] == "failed",
+            "failed_stage_figure": row["failed_stage"] == "figure",
+            "error_code": row["error_code"] == "E_UNSUPPORTED_CHART" and row["error_stage"] == "figure",
+            "failure_entry": row["failure_entry_code"] == "E_UNSUPPORTED_CHART",
+            "lists_supported": isinstance(row["supported_charts"], list) and
+            {"time_series", "scatter", "correlation_heatmap", "boxplot"} <= set(row["supported_charts"]),
+            "report_skipped": (row["stages"] or {}).get("report") == "skipped_failed_upstream",
+        }
+        row["passed"] = all(row["assertions"].values())
+        rounds.append(row)
+    stable = all(r["error_code"] == rounds[0]["error_code"] and r["status"] == rounds[0]["status"]
+                 for r in rounds[1:])
+    return {"rounds": rounds, "runs_required": ROUNDS, "stable": stable,
+            "pass": stable and all(r["passed"] for r in rounds)}
+
 def package_manifest() -> dict:
     files = [path for path in ROOT.rglob("*") if path.is_file()]
     return {"files": len(files), "bytes": sum(path.stat().st_size for path in files)}
@@ -627,14 +1000,22 @@ def main(argv=None) -> int:
         steps_contract = check_steps_contract()
         assertion_policy = check_assertion_anomaly_policy()
         failure_matrix = check_failure_matrix()
+        chart_families = check_chart_families()
+        error_code_failures = check_error_code_failures()
+        flag_positives = check_flag_positives()
+        tamper_verify = check_tamper_verify()
+        unsupported_chart = check_unsupported_chart()
         after = package_manifest()
         unchanged = (before == after
                      and after["files"] == expected["files"]
                      and after["bytes"] == expected["total_bytes"])
-        verdict = "pass" if all(r["reproducible"] for r in results) and all(r["identical"] for r in resume) \
+        verdict = "pass" if all(r["reproducible"] for r in results) and all(
+            r["identical"] and r.get("stage_runs_on_resume") == 0 for r in resume) \
             and failure["pass"] and cld["verdict"] == "pass" and alias["pass"] \
             and duplicate_key["pass"] and steps_contract["pass"] and assertion_policy["pass"] \
-            and failure_matrix["all_passed"] and unchanged else "fail"
+            and failure_matrix["all_passed"] and chart_families["pass"] \
+            and error_code_failures["pass"] and flag_positives["pass"] \
+            and tamper_verify["pass"] and unsupported_chart["pass"] and unchanged else "fail"
         report = {
             "verdict": verdict,
             "rounds_per_case": ROUNDS,
@@ -651,6 +1032,11 @@ def main(argv=None) -> int:
             "steps_contract": steps_contract,
             "assertion_anomaly_policy": assertion_policy,
             "failure_matrix": failure_matrix,
+            "chart_families": chart_families,
+            "error_code_failures": error_code_failures,
+            "flag_positives": flag_positives,
+            "tamper_verify": tamper_verify,
+            "unsupported_chart": unsupported_chart,
             "verification_summary": {
                 "cases": [{"case": item["case"],
                            "statuses": [r.get("verification_status") for r in item["rounds"]],
@@ -681,7 +1067,10 @@ def main(argv=None) -> int:
               f"duplicate_key_check={duplicate_key['pass']}")
         print(f"[selftest] steps_contract={steps_contract['pass']} "
               f"assertion_policy={assertion_policy['pass']} "
-              f"failure_matrix={failure_matrix['all_passed']}")
+              f"failure_matrix={failure_matrix['all_passed']} "
+              f"chart_families={chart_families['pass']} "
+              f"error_codes={error_code_failures['pass']} flags={flag_positives['pass']} "
+              f"tamper_verify={tamper_verify['pass']} unsupported={unsupported_chart['pass']}")
         print(f"[selftest] package_unchanged={after_write == before and unchanged} files={after['files']} "
               f"bytes={after['bytes']} expected={expected['files']}/{expected['total_bytes']}")
         print(f"[selftest] verdict={verdict} mode={'canonical' if canonical else 'live'} report={report_path}")

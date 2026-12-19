@@ -5,15 +5,15 @@
   "package": {
     "expected": {
       "files": 50,
-      "total_bytes": 422266
+      "total_bytes": 507599
     },
     "before": {
       "files": 50,
-      "bytes": 422266
+      "bytes": 507599
     },
     "after": {
       "files": 50,
-      "bytes": 422266
+      "bytes": 507599
     },
     "unchanged": true,
     "note": "compliance.json is the frozen declaration; before/after are full file walks"
@@ -48,7 +48,7 @@
           "hashes": {
             "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
             "work/stats.json": "965e42a7b12626019f16059f0376870a388abea709acc9741e14cad0f324deb3",
-            "work/figure_spec.json": "cf96b18b32f9615abc3f8f2140301905254c7b7b790925981ee16839ef0c7165",
+            "work/figure_spec.json": "80336277e4bc8d668e8518b9ef903f850cb2c11e7115da3e7c3e5de67536d9f0",
             "work/report.md": "45397ee0b767c0cc6a07a4efe9ccea3a2aa6d7b79dc1a42e326ef4be8d2ec239",
             "work/figures/normal_bar_error.png": null
           },
@@ -109,7 +109,7 @@
           "hashes": {
             "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
             "work/stats.json": "965e42a7b12626019f16059f0376870a388abea709acc9741e14cad0f324deb3",
-            "work/figure_spec.json": "cf96b18b32f9615abc3f8f2140301905254c7b7b790925981ee16839ef0c7165",
+            "work/figure_spec.json": "80336277e4bc8d668e8518b9ef903f850cb2c11e7115da3e7c3e5de67536d9f0",
             "work/report.md": "45397ee0b767c0cc6a07a4efe9ccea3a2aa6d7b79dc1a42e326ef4be8d2ec239",
             "work/figures/normal_bar_error.png": null
           },
@@ -170,7 +170,7 @@
           "hashes": {
             "work/clean.csv": "61d0612226d088f173c31c6198e823587277a99814043db838dee9b120c22f77",
             "work/stats.json": "965e42a7b12626019f16059f0376870a388abea709acc9741e14cad0f324deb3",
-            "work/figure_spec.json": "cf96b18b32f9615abc3f8f2140301905254c7b7b790925981ee16839ef0c7165",
+            "work/figure_spec.json": "80336277e4bc8d668e8518b9ef903f850cb2c11e7115da3e7c3e5de67536d9f0",
             "work/report.md": "45397ee0b767c0cc6a07a4efe9ccea3a2aa6d7b79dc1a42e326ef4be8d2ec239",
             "work/figures/normal_bar_error.png": null
           },
@@ -244,7 +244,7 @@
           "hashes": {
             "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
             "work/stats.json": "cd92fd2078b1a1b7b3b802fc582cb53acf90677b0889bffb2c5a3b1c3cbb7447",
-            "work/figure_spec.json": "0704b77a1b162255876083c338418c474e2169386c219e932bc597dccfa441be",
+            "work/figure_spec.json": "e8d686e7c2004edfe7e1e66579d7c6e83e9495c3fa22f24a64b3fd2ee6b6321a",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
             "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
@@ -305,7 +305,7 @@
           "hashes": {
             "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
             "work/stats.json": "cd92fd2078b1a1b7b3b802fc582cb53acf90677b0889bffb2c5a3b1c3cbb7447",
-            "work/figure_spec.json": "0704b77a1b162255876083c338418c474e2169386c219e932bc597dccfa441be",
+            "work/figure_spec.json": "e8d686e7c2004edfe7e1e66579d7c6e83e9495c3fa22f24a64b3fd2ee6b6321a",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
             "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
@@ -366,7 +366,7 @@
           "hashes": {
             "work/clean.csv": "d070a7d14dceaff0217587a7fba248e876904cdd6adeef4b509ec408d833c0f4",
             "work/stats.json": "cd92fd2078b1a1b7b3b802fc582cb53acf90677b0889bffb2c5a3b1c3cbb7447",
-            "work/figure_spec.json": "0704b77a1b162255876083c338418c474e2169386c219e932bc597dccfa441be",
+            "work/figure_spec.json": "e8d686e7c2004edfe7e1e66579d7c6e83e9495c3fa22f24a64b3fd2ee6b6321a",
             "work/report.md": "505aa70be976cc89c563d08c677eb806fb56118aa5ed653123ad2d58fb3d56fe",
             "work/figures/edge_bar_error.png": "e6727e4a1e76ec548e0385498eff4a3a675af71cfb3da427ea1dd4c6c9af3808"
           },
@@ -440,7 +440,7 @@
           "hashes": {
             "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
             "work/stats.json": "812ed3dbf81c5444489e0755e2143d26019b53578e9ac24037df54ac06f0451b",
-            "work/figure_spec.json": "9918aa30180c39e4b4181c1b7f7578f413cff5fac13a166f74f20f0bcd285b2a",
+            "work/figure_spec.json": "650bad6e8e4ff3083e39103aa70b81a80f3c855cdde924f2021989c6588f4536",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
             "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
@@ -501,7 +501,7 @@
           "hashes": {
             "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
             "work/stats.json": "812ed3dbf81c5444489e0755e2143d26019b53578e9ac24037df54ac06f0451b",
-            "work/figure_spec.json": "9918aa30180c39e4b4181c1b7f7578f413cff5fac13a166f74f20f0bcd285b2a",
+            "work/figure_spec.json": "650bad6e8e4ff3083e39103aa70b81a80f3c855cdde924f2021989c6588f4536",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
             "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
@@ -562,7 +562,7 @@
           "hashes": {
             "work/clean.csv": "1affec48940e4047a30e5ff7c3ae624826fef1b5194e8eb2c1ab39df00622725",
             "work/stats.json": "812ed3dbf81c5444489e0755e2143d26019b53578e9ac24037df54ac06f0451b",
-            "work/figure_spec.json": "9918aa30180c39e4b4181c1b7f7578f413cff5fac13a166f74f20f0bcd285b2a",
+            "work/figure_spec.json": "650bad6e8e4ff3083e39103aa70b81a80f3c855cdde924f2021989c6588f4536",
             "work/report.md": "3728fc236acf12ed1e60d7e248ea73b2a3c9df78ffee5dc489413d565a724d6f",
             "work/figures/fault_bar_error.png": "f56481d29daf1c900c0c2d656e3e5c97c2790aca6fb57c5cd4cfb28fbd77304c"
           },
@@ -679,6 +679,7 @@
     "verification_status": "incomplete",
     "verification_checks_failed": [
       "artifacts",
+      "artifact_integrity",
       "row_counts",
       "units",
       "figure_matches_stats",
@@ -869,9 +870,10 @@
         "path": "%TEMP%/bohrium-selftest/broken_run/verification.json",
         "status": "incomplete",
         "checks_passed": 3,
-        "checks_total": 11,
+        "checks_total": 12,
         "checks_failed": [
           "artifacts",
+          "artifact_integrity",
           "row_counts",
           "units",
           "figure_matches_stats",
@@ -1186,6 +1188,1159 @@
     ],
     "all_passed": true
   },
+  "chart_families": {
+    "cases": {
+      "time_series": {
+        "expected_chart": "time_series",
+        "rounds": [
+          {
+            "round": 1,
+            "status": "ok",
+            "chart": "time_series",
+            "selection_rule": "time_series",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              4,
+              4,
+              4
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "b452e41ecf4dd19ca81800a0daed8a95e1666774ef300f63546e1e4a4f7c91c0",
+              "stats": "c7e19dbf7b5049d9e17112160809461f5b5d835826d20ff7b2c91aa6725b8aa2",
+              "png": "63bc48a746a377d9895c997a9f14336ad56cc3d0a388dceaecfc90dbdd1a6b0c"
+            }
+          },
+          {
+            "round": 2,
+            "status": "ok",
+            "chart": "time_series",
+            "selection_rule": "time_series",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              4,
+              4,
+              4
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "b452e41ecf4dd19ca81800a0daed8a95e1666774ef300f63546e1e4a4f7c91c0",
+              "stats": "c7e19dbf7b5049d9e17112160809461f5b5d835826d20ff7b2c91aa6725b8aa2",
+              "png": "63bc48a746a377d9895c997a9f14336ad56cc3d0a388dceaecfc90dbdd1a6b0c"
+            }
+          },
+          {
+            "round": 3,
+            "status": "ok",
+            "chart": "time_series",
+            "selection_rule": "time_series",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              4,
+              4,
+              4
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "b452e41ecf4dd19ca81800a0daed8a95e1666774ef300f63546e1e4a4f7c91c0",
+              "stats": "c7e19dbf7b5049d9e17112160809461f5b5d835826d20ff7b2c91aa6725b8aa2",
+              "png": "63bc48a746a377d9895c997a9f14336ad56cc3d0a388dceaecfc90dbdd1a6b0c"
+            }
+          }
+        ],
+        "hashes_identical": true,
+        "pass": true
+      },
+      "scatter": {
+        "expected_chart": "scatter",
+        "rounds": [
+          {
+            "round": 1,
+            "status": "ok",
+            "chart": "scatter",
+            "selection_rule": "scatter_xy",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "a495dc40576fa6d24066c8c2468b7c8ba09dfbe178f58a1e4517662467bec3e4",
+              "stats": "8881fc78548564922b93866fdf24d98e9199efb2ed42da37af961fd40fa6b106",
+              "png": "0fd69ef660d551ba942bd6110bb961d6757a969be11063bb620290c6fd4e8602"
+            }
+          },
+          {
+            "round": 2,
+            "status": "ok",
+            "chart": "scatter",
+            "selection_rule": "scatter_xy",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "a495dc40576fa6d24066c8c2468b7c8ba09dfbe178f58a1e4517662467bec3e4",
+              "stats": "8881fc78548564922b93866fdf24d98e9199efb2ed42da37af961fd40fa6b106",
+              "png": "0fd69ef660d551ba942bd6110bb961d6757a969be11063bb620290c6fd4e8602"
+            }
+          },
+          {
+            "round": 3,
+            "status": "ok",
+            "chart": "scatter",
+            "selection_rule": "scatter_xy",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "a495dc40576fa6d24066c8c2468b7c8ba09dfbe178f58a1e4517662467bec3e4",
+              "stats": "8881fc78548564922b93866fdf24d98e9199efb2ed42da37af961fd40fa6b106",
+              "png": "0fd69ef660d551ba942bd6110bb961d6757a969be11063bb620290c6fd4e8602"
+            }
+          }
+        ],
+        "hashes_identical": true,
+        "pass": true
+      },
+      "correlation_heatmap": {
+        "expected_chart": "correlation_heatmap",
+        "rounds": [
+          {
+            "round": 1,
+            "status": "ok",
+            "chart": "correlation_heatmap",
+            "selection_rule": "correlation_heatmap",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "c312fcc3881a9fcdbcd23bf9bb1089ad13b427fa71b3aa904875218c0c4a9e5b",
+              "stats": "d8322a9a0b0a750d0f6237c92933c7c8bf98a659f1f04df2022fc5cd5e1f30f5",
+              "png": "0a8bcfc0c7c754b2138e35f69d2801d07fa315b122bd30fa85cf124262f4e728"
+            }
+          },
+          {
+            "round": 2,
+            "status": "ok",
+            "chart": "correlation_heatmap",
+            "selection_rule": "correlation_heatmap",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "c312fcc3881a9fcdbcd23bf9bb1089ad13b427fa71b3aa904875218c0c4a9e5b",
+              "stats": "d8322a9a0b0a750d0f6237c92933c7c8bf98a659f1f04df2022fc5cd5e1f30f5",
+              "png": "0a8bcfc0c7c754b2138e35f69d2801d07fa315b122bd30fa85cf124262f4e728"
+            }
+          },
+          {
+            "round": 3,
+            "status": "ok",
+            "chart": "correlation_heatmap",
+            "selection_rule": "correlation_heatmap",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "not_applicable",
+            "effect_ci_method": null,
+            "effect_ci_seed": null,
+            "effect_ci_resamples": null,
+            "effect_ci_sample_n": null,
+            "effect_ci_assertion": true,
+            "limits": [
+              "effect_ci_not_applicable"
+            ],
+            "hashes": {
+              "figure_spec": "c312fcc3881a9fcdbcd23bf9bb1089ad13b427fa71b3aa904875218c0c4a9e5b",
+              "stats": "d8322a9a0b0a750d0f6237c92933c7c8bf98a659f1f04df2022fc5cd5e1f30f5",
+              "png": "0a8bcfc0c7c754b2138e35f69d2801d07fa315b122bd30fa85cf124262f4e728"
+            }
+          }
+        ],
+        "hashes_identical": true,
+        "pass": true
+      },
+      "boxplot": {
+        "expected_chart": "boxplot",
+        "rounds": [
+          {
+            "round": 1,
+            "status": "ok",
+            "chart": "boxplot",
+            "selection_rule": "requested_boxplot",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              8,
+              9
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "ea3d83936b4f6844ab1fcacc323503ebef962c8cd16b34f0db3c44ebf73d2cff",
+              "stats": "b6b34ec7b932374957dc39a7fac92088edf3bc6b4bd35fe1588c7a8f18fac425",
+              "png": "7e9197541dfb35a64a2708ab692b028033eab7c840dce647b76fc01a17edf52c"
+            }
+          },
+          {
+            "round": 2,
+            "status": "ok",
+            "chart": "boxplot",
+            "selection_rule": "requested_boxplot",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              8,
+              9
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "ea3d83936b4f6844ab1fcacc323503ebef962c8cd16b34f0db3c44ebf73d2cff",
+              "stats": "b6b34ec7b932374957dc39a7fac92088edf3bc6b4bd35fe1588c7a8f18fac425",
+              "png": "7e9197541dfb35a64a2708ab692b028033eab7c840dce647b76fc01a17edf52c"
+            }
+          },
+          {
+            "round": 3,
+            "status": "ok",
+            "chart": "boxplot",
+            "selection_rule": "requested_boxplot",
+            "checkpoints": "pass",
+            "verification_status": "pass",
+            "verification_checks_failed": [],
+            "effect_ci_status": "ok",
+            "effect_ci_method": "bootstrap_percentile",
+            "effect_ci_seed": 20261214,
+            "effect_ci_resamples": 1000,
+            "effect_ci_sample_n": [
+              8,
+              9
+            ],
+            "effect_ci_assertion": true,
+            "limits": [],
+            "hashes": {
+              "figure_spec": "ea3d83936b4f6844ab1fcacc323503ebef962c8cd16b34f0db3c44ebf73d2cff",
+              "stats": "b6b34ec7b932374957dc39a7fac92088edf3bc6b4bd35fe1588c7a8f18fac425",
+              "png": "7e9197541dfb35a64a2708ab692b028033eab7c840dce647b76fc01a17edf52c"
+            }
+          }
+        ],
+        "hashes_identical": true,
+        "pass": true
+      }
+    },
+    "rounds_per_case": 3,
+    "pass": true
+  },
+  "error_code_failures": {
+    "fixtures": {
+      "empty_table": {
+        "expected_code": "E_EMPTY_TABLE",
+        "expected_stage": "import",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_EMPTY_TABLE",
+            "error_stage": "import",
+            "failure_entry_code": "E_EMPTY_TABLE",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_EMPTY_TABLE",
+            "error_stage": "import",
+            "failure_entry_code": "E_EMPTY_TABLE",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_EMPTY_TABLE",
+            "error_stage": "import",
+            "failure_entry_code": "E_EMPTY_TABLE",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      },
+      "field_missing": {
+        "expected_code": "E_FIELD_MISSING",
+        "expected_stage": "import",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_FIELD_MISSING",
+            "error_stage": "import",
+            "failure_entry_code": "E_FIELD_MISSING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_FIELD_MISSING",
+            "error_stage": "import",
+            "failure_entry_code": "E_FIELD_MISSING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_FIELD_MISSING",
+            "error_stage": "import",
+            "failure_entry_code": "E_FIELD_MISSING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      },
+      "type_mismatch": {
+        "expected_code": "E_VALUE_PARSE",
+        "expected_stage": "clean",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "clean",
+            "error_code": "E_VALUE_PARSE",
+            "error_stage": "clean",
+            "failure_entry_code": "E_VALUE_PARSE",
+            "stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "clean",
+            "error_code": "E_VALUE_PARSE",
+            "error_stage": "clean",
+            "failure_entry_code": "E_VALUE_PARSE",
+            "stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "clean",
+            "error_code": "E_VALUE_PARSE",
+            "error_stage": "clean",
+            "failure_entry_code": "E_VALUE_PARSE",
+            "stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "failed",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      },
+      "division_by_zero": {
+        "expected_code": "E_DIVISION_BY_ZERO",
+        "expected_stage": "stats",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "stats",
+            "error_code": "E_DIVISION_BY_ZERO",
+            "error_stage": "stats",
+            "failure_entry_code": "E_DIVISION_BY_ZERO",
+            "stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "stats",
+            "error_code": "E_DIVISION_BY_ZERO",
+            "error_stage": "stats",
+            "failure_entry_code": "E_DIVISION_BY_ZERO",
+            "stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "stats",
+            "error_code": "E_DIVISION_BY_ZERO",
+            "error_stage": "stats",
+            "failure_entry_code": "E_DIVISION_BY_ZERO",
+            "stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "ok",
+              "clean": "ok",
+              "stats": "failed",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      },
+      "encoding_error": {
+        "expected_code": "E_ENCODING",
+        "expected_stage": "import",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_ENCODING",
+            "error_stage": "import",
+            "failure_entry_code": "E_ENCODING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_ENCODING",
+            "error_stage": "import",
+            "failure_entry_code": "E_ENCODING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_ENCODING",
+            "error_stage": "import",
+            "failure_entry_code": "E_ENCODING",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      },
+      "sqlite_connection": {
+        "expected_code": "E_SQLITE_CONNECTION",
+        "expected_stage": "import",
+        "runs": [
+          {
+            "round": 1,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_SQLITE_CONNECTION",
+            "error_stage": "import",
+            "failure_entry_code": "E_SQLITE_CONNECTION",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 2,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_SQLITE_CONNECTION",
+            "error_stage": "import",
+            "failure_entry_code": "E_SQLITE_CONNECTION",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          },
+          {
+            "round": 3,
+            "status": "failed",
+            "failed_stage": "import",
+            "error_code": "E_SQLITE_CONNECTION",
+            "error_stage": "import",
+            "failure_entry_code": "E_SQLITE_CONNECTION",
+            "stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "expected_stages": {
+              "import": "failed",
+              "clean": "skipped_failed_upstream",
+              "stats": "skipped_failed_upstream",
+              "figure": "skipped_failed_upstream",
+              "report": "skipped_failed_upstream"
+            },
+            "has_result_json": true,
+            "assertions": {
+              "status_failed": true,
+              "failed_stage": true,
+              "error_code": true,
+              "failure_entry": true,
+              "stage_matrix": true,
+              "result_written": true
+            },
+            "passed": true
+          }
+        ],
+        "runs_required": 3,
+        "stable": true,
+        "pass": true
+      }
+    },
+    "runs_per_case": 3,
+    "pass": true
+  },
+  "flag_positives": {
+    "unit_differences": {
+      "pass": true,
+      "status": "ok",
+      "verification": "pass",
+      "checkpoints": "pass",
+      "flag": {
+        "present": true,
+        "count": 1,
+        "items": [
+          {
+            "column": "response",
+            "declared": "mg/L",
+            "observed": "g/L",
+            "reason": "unit string differs after normalisation"
+          }
+        ],
+        "policy": "record_only_no_numeric_conversion"
+      },
+      "limits": [
+        "unit_differences_recorded_no_conversion"
+      ],
+      "verification_failed": []
+    },
+    "near_duplicates": {
+      "pass": true,
+      "status": "ok",
+      "verification": "pass",
+      "checkpoints": "pass",
+      "clean_report": {
+        "flagged_pairs": 1,
+        "examples": [
+          {
+            "row_a": 0,
+            "row_b": 1,
+            "outcome_a": 10.0,
+            "outcome_b": 10.02,
+            "key": [
+              "a"
+            ]
+          }
+        ],
+        "rule": "same non-outcome fields + relative outcome delta <= 0.005",
+        "action": "flag_only"
+      },
+      "flag": {
+        "present": true,
+        "count": 1,
+        "examples": [
+          {
+            "row_a": 0,
+            "row_b": 1,
+            "outcome_a": 10.0,
+            "outcome_b": 10.02,
+            "key": [
+              "a"
+            ]
+          }
+        ],
+        "policy": "flag_only_not_deleted"
+      },
+      "rows_before": 6,
+      "rows_after": 6,
+      "limits": [
+        "approximate_duplicates_flagged"
+      ],
+      "verification_failed": []
+    },
+    "pass": true
+  },
+  "tamper_verify": {
+    "baseline_status": "ok",
+    "baseline_verify": "pass",
+    "baseline_failed": [],
+    "stats_tamper": {
+      "verdict": "fail",
+      "failed": [
+        "artifact_integrity",
+        "figure_matches_stats"
+      ],
+      "rejected": true
+    },
+    "csv_tamper": {
+      "verdict": "fail",
+      "failed": [
+        "artifact_integrity"
+      ],
+      "rejected": true
+    },
+    "restored": {
+      "verdict": "pass",
+      "failed": []
+    },
+    "pass": true
+  },
+  "unsupported_chart": {
+    "rounds": [
+      {
+        "round": 1,
+        "status": "failed",
+        "failed_stage": "figure",
+        "error_code": "E_UNSUPPORTED_CHART",
+        "error_stage": "figure",
+        "supported_charts": [
+          "bar_error",
+          "bar",
+          "time_series",
+          "scatter",
+          "correlation_heatmap",
+          "boxplot"
+        ],
+        "failure_entry_code": "E_UNSUPPORTED_CHART",
+        "stages": {
+          "import": "ok",
+          "clean": "ok",
+          "stats": "ok",
+          "figure": "failed",
+          "report": "skipped_failed_upstream"
+        },
+        "assertions": {
+          "status_failed": true,
+          "failed_stage_figure": true,
+          "error_code": true,
+          "failure_entry": true,
+          "lists_supported": true,
+          "report_skipped": true
+        },
+        "passed": true
+      },
+      {
+        "round": 2,
+        "status": "failed",
+        "failed_stage": "figure",
+        "error_code": "E_UNSUPPORTED_CHART",
+        "error_stage": "figure",
+        "supported_charts": [
+          "bar_error",
+          "bar",
+          "time_series",
+          "scatter",
+          "correlation_heatmap",
+          "boxplot"
+        ],
+        "failure_entry_code": "E_UNSUPPORTED_CHART",
+        "stages": {
+          "import": "ok",
+          "clean": "ok",
+          "stats": "ok",
+          "figure": "failed",
+          "report": "skipped_failed_upstream"
+        },
+        "assertions": {
+          "status_failed": true,
+          "failed_stage_figure": true,
+          "error_code": true,
+          "failure_entry": true,
+          "lists_supported": true,
+          "report_skipped": true
+        },
+        "passed": true
+      },
+      {
+        "round": 3,
+        "status": "failed",
+        "failed_stage": "figure",
+        "error_code": "E_UNSUPPORTED_CHART",
+        "error_stage": "figure",
+        "supported_charts": [
+          "bar_error",
+          "bar",
+          "time_series",
+          "scatter",
+          "correlation_heatmap",
+          "boxplot"
+        ],
+        "failure_entry_code": "E_UNSUPPORTED_CHART",
+        "stages": {
+          "import": "ok",
+          "clean": "ok",
+          "stats": "ok",
+          "figure": "failed",
+          "report": "skipped_failed_upstream"
+        },
+        "assertions": {
+          "status_failed": true,
+          "failed_stage_figure": true,
+          "error_code": true,
+          "failure_entry": true,
+          "lists_supported": true,
+          "report_skipped": true
+        },
+        "passed": true
+      }
+    ],
+    "runs_required": 3,
+    "stable": true,
+    "pass": true
+  },
   "verification_summary": {
     "cases": [
       {
@@ -1278,6 +2433,7 @@
       "status": "incomplete",
       "checks_failed": [
         "artifacts",
+        "artifact_integrity",
         "row_counts",
         "units",
         "figure_matches_stats",

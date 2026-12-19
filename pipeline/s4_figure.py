@@ -18,7 +18,8 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import viz  # noqa: E402
-from common import Stage, load_rules, natural_sort, read_json, update_manifest, write_json  # noqa: E402
+from common import (Stage, UnsupportedChartError, load_rules, natural_sort, read_json,  # noqa: E402
+                    update_manifest, write_json)
 
 
 def _maximal_cliques(levels: list[str], adjacency: dict) -> list[list[str]]:
@@ -105,7 +106,32 @@ def letters_from_posthoc(levels: list[str], posthoc: list[dict], control: str | 
             "non_transitive": triples, "note": note if triples else ""}
 
 
-def _select_chart(stats_doc: dict, clean_df, field_map: dict | None) -> dict:
+SUPPORTED_CHARTS = ("bar_error", "bar", "time_series", "scatter", "correlation_heatmap", "boxplot")
+
+
+def _requested_chart(case: dict | None) -> str | None:
+    case = case or {}
+    raw = (case.get("overrides") or {}).get("chart") or case.get("chart")
+    if raw:
+        return str(raw).strip().lower()
+    text_parts = []
+    for key in ("task", "task_text", "question", "prompt", "instruction", "request"):
+        if case.get(key):
+            text_parts.append(str(case[key]))
+    text = " ".join(text_parts).casefold()
+    if any(token in text for token in ("箱线图", "盒须图", "boxplot", "box plot")):
+        return "boxplot"
+    if any(token in text for token in ("散点图", "scatter")):
+        return "scatter"
+    if any(token in text for token in ("相关热图", "相关性热图", "correlation heatmap", "correlation_heatmap")):
+        return "correlation_heatmap"
+    if any(token in text for token in ("时间序列", "折线图", "time series", "time_series")):
+        return "time_series"
+    return None
+
+
+def _select_chart(stats_doc: dict, clean_df, field_map: dict | None,
+                  requested_chart: str | None = None) -> dict:
     rules = load_rules().get("stats", {}).get("figure", {})
     columns = (field_map or {}).get("columns") or []
     outcome = stats_doc.get("outcome_field")
@@ -128,12 +154,47 @@ def _select_chart(stats_doc: dict, clean_df, field_map: dict | None) -> dict:
     desc = {"n_rows": int(stats_doc.get("structure", {}).get("n_rows", 0)),
             "n_numeric": len(numeric_cols), "n_numeric_columns": numeric_cols,
             "has_time": bool(time_cols), "time_columns": time_cols,
-            "has_group": bool(group), "group": group, "outcome": outcome}
+            "has_group": bool(group), "group": group, "outcome": outcome,
+            "requested_chart": requested_chart}
+    if requested_chart:
+        canonical = requested_chart
+        if canonical in ("box", "box_plot", "箱线图", "box-plot"):
+            canonical = "boxplot"
+        if canonical not in SUPPORTED_CHARTS:
+            return {"chart": "__unsupported__", "rule": "requested_chart_unsupported",
+                    "reason": f"requested chart {requested_chart!r} is not implemented; supported: {list(SUPPORTED_CHARTS)}",
+                    "trace": [{"rule": "requested_chart", "clause": "chart", "expected": list(SUPPORTED_CHARTS),
+                               "actual": requested_chart, "pass": False}],
+                    "descriptors": desc, "unsupported": True, "requested_chart": requested_chart}
+        preconditions = {
+            "boxplot": (bool(group) and bool(outcome), "boxplot requires an outcome and a group column"),
+            "bar_error": (bool(group) and bool(outcome), "bar_error requires an outcome and a group column"),
+            "bar": (bool(group) and bool(outcome), "bar requires an outcome and a group column"),
+            "time_series": (bool(outcome), "time_series requires an outcome column"),
+            "scatter": (bool(outcome) and len(numeric_cols) >= 2, "scatter requires two numeric measures"),
+            "correlation_heatmap": (bool(outcome) and len(numeric_cols) >= 3, "correlation_heatmap requires three numeric measures"),
+        }
+        ok, why = preconditions.get(canonical, (False, "chart not implemented"))
+        if not ok:
+            return {"chart": "__unsupported__", "rule": "requested_chart_precondition_failed",
+                    "reason": why, "trace": [{"rule": "requested_chart", "clause": "precondition",
+                                               "expected": why, "actual": requested_chart, "pass": False}],
+                    "descriptors": desc, "unsupported": True, "requested_chart": requested_chart}
+        rule_by_chart = {r.get("chart"): r for r in (rules.get("chart_selection") or [])}
+        base = rule_by_chart.get(canonical) or {}
+        return {"chart": canonical, "rule": f"requested_{canonical}",
+                "reason": base.get("reason") or f"explicit chart override: {canonical}",
+                "trace": [{"rule": "requested_chart", "clause": "chart", "expected": canonical,
+                           "actual": requested_chart, "pass": True}], "descriptors": desc,
+                "requested_chart": requested_chart}
     selection_rules = rules.get("chart_selection") or []
     # Time series takes precedence once a temporal axis exists; correlation heatmap
     # only when there is no temporal axis and at least three measures.
     ordered = []
     for rule in selection_rules:
+        if rule.get("id") == "boxplot_requested" and desc["requested_chart"] != "boxplot":
+            ordered.append({**rule, "skipped": f"requested_chart={desc['requested_chart']!r}"})
+            continue
         if rule.get("id") == "correlation_heatmap" and desc["has_time"]:
             ordered.append({**rule, "skipped": "time axis present"})
             continue
@@ -337,8 +398,88 @@ def _heatmap_spec(stats_doc: dict, clean_df, profile: str, selection: dict) -> d
     }
 
 
+def _box_spec(stats_doc: dict, clean_df, profile: str, selection: dict) -> dict:
+    rules = load_rules()
+    exp = dict(rules.get("stats", {}).get("figure", {}).get("profiles", {}).get(profile, {}))
+    exp.setdefault("width_mm", 89); exp.setdefault("height_mm", 62); exp.setdefault("dpi", 300)
+    exp["formats"] = ["pdf", "svg", "png"]
+    desc = stats_doc.get("descriptive") or []
+    if not desc:
+        raise ValueError("stats.json has no descriptive block")
+    outcome = stats_doc.get("outcome_field")
+    group = stats_doc.get("group_field")
+    levels = list(stats_doc.get("structure", {}).get("levels") or [])
+    if not levels:
+        levels = [row.get("level") for row in desc]
+    desc_by = {row.get("level"): row for row in desc}
+    control = levels[0] if levels else None
+    tested = stats_doc.get("test", {}).get("name") not in (None, "insufficient", "none")
+    letter_cfg = rules.get("stats", {}).get("figure_letters", {}) or {}
+    letter_block = (letters_from_posthoc(levels, stats_doc.get("posthoc") or [], control,
+                                         strategy=letter_cfg.get("strategy", "approximate"),
+                                         note=letter_cfg.get("approximate_note", ""))
+                    if tested else {"letters": {}, "approximate": False, "strategy": "none",
+                                    "non_transitive": [], "note": "no test was performed; no letters"})
+    letters = letter_block["letters"]
+    values = []
+    all_points = []
+    for level in levels:
+        row = desc_by.get(level)
+        if row is None:
+            continue
+        if clean_df is not None and outcome in clean_df.columns and group in clean_df.columns:
+            raw = clean_df.loc[clean_df[group].astype(str) == str(level), outcome].dropna().astype(float).tolist()
+        else:
+            raw = []
+        q1, q3 = float(row.get("q1")), float(row.get("q3"))
+        iqr = q3 - q1
+        lo_fence, hi_fence = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+        inside = [v for v in raw if lo_fence <= v <= hi_fence]
+        fliers = sorted(round(v, 6) for v in raw if v < lo_fence or v > hi_fence)
+        whislo = min(inside) if inside else float(row.get("min"))
+        whishi = max(inside) if inside else float(row.get("max"))
+        values.append({
+            "level": level, "n": int(row.get("n") or 0),
+            "mean": float(row.get("mean")), "median": float(row.get("median")),
+            "q1": q1, "q3": q3, "whislo": round(whislo, 6), "whishi": round(whishi, 6),
+            "fliers": fliers, "min": float(row.get("min")), "max": float(row.get("max")),
+            "letter": letters.get(level),
+        })
+        all_points.extend([whislo, whishi] + fliers)
+    if not values:
+        raise ValueError("boxplot selection produced no groups")
+    y_min, y_max = min(all_points), max(all_points)
+    pad = max(0.05 * (y_max - y_min), 0.1)
+    return {
+        "spec_version": "1.1", "case_id": stats_doc.get("case_id", "case"),
+        "chart": "boxplot", "chart_selection": selection,
+        "values": values,
+        "axes": {"y": {"limits": [round(y_min - pad, 6), round(y_max + pad, 6)],
+                       "scale": "linear", "zero_baseline": False},
+                 "x": {"scale": "nominal", "field": group}},
+        "export": exp,
+        "labels": {"x": stats_doc.get("group_field") or "", "y": str(outcome)},
+        "annotations": {
+            "error_bar": {"kind": "boxplot",
+                          "definition": "box spans q1 to q3, centre line is median, whiskers are 1.5*IQR fences; fliers flagged",
+                          "rule": "Tukey boxplot summarized from stats.json descriptive quantiles and raw clean.csv observations"},
+            "significance": {"tested": tested, "control": control, "letters": letters,
+                             "approximate": letter_block["approximate"],
+                             "strategy": letter_block["strategy"],
+                             "non_transitive": letter_block["non_transitive"],
+                             "note": letter_block["note"],
+                             "correction": stats_doc["settings"]["correction"],
+                             "alpha": stats_doc["settings"]["alpha"]},
+        },
+        "provenance": {"from": "stats.json descriptive quantiles + clean.csv raw boxes",
+                       "descriptive_rows": len(desc),
+                       "selection_rule": selection.get("rule")},
+    }
+
+
 def build_spec(stats_doc: dict, case: dict, profile: str, clean_df=None, field_map: dict | None = None) -> dict:
-    selection = _select_chart(stats_doc, clean_df, field_map)
+    requested = _requested_chart(case)
+    selection = _select_chart(stats_doc, clean_df, field_map, requested_chart=requested)
     chart = selection["chart"]
     if clean_df is not None and chart == "time_series":
         return _time_spec(stats_doc, clean_df, field_map or {}, profile, selection)
@@ -346,6 +487,16 @@ def build_spec(stats_doc: dict, case: dict, profile: str, clean_df=None, field_m
         return _scatter_spec(stats_doc, clean_df, field_map or {}, profile, selection)
     if clean_df is not None and chart == "correlation_heatmap":
         return _heatmap_spec(stats_doc, clean_df, profile, selection)
+    if clean_df is not None and chart == "boxplot":
+        return _box_spec(stats_doc, clean_df, profile, selection)
+    if chart not in SUPPORTED_CHARTS:
+        raise UnsupportedChartError(
+            f"chart {chart!r} is not rendered by stage 4; supported charts: {list(SUPPORTED_CHARTS)}",
+            requested_chart=selection.get("requested_chart", chart),
+            selected_chart=chart,
+            selection_rule=selection.get("rule"),
+            supported_charts=list(SUPPORTED_CHARTS),
+        )
     return _bar_spec(stats_doc, profile, selection)
 
 

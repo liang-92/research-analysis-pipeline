@@ -146,6 +146,10 @@ def _assertions(stage: str, work: Path) -> list[dict]:
             spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
             stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
             f2_ok, f2_detail = spec_n <= stats_n and spec_n > 0, "time-series grouped n vs stats n sum"
+        elif chart == "boxplot":
+            spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
+            stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
+            f2_ok, f2_detail = spec_n == stats_n and spec_n > 0, "boxplot group n sum vs stats n sum"
         else:
             selection = spec.get("chart_selection") or {}
             spec_n = len(spec.get("values") or [])

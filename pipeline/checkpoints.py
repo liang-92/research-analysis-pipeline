@@ -25,6 +25,47 @@ def _cp(cid: str, title: str, ok: bool, evidence: dict, severity: str = "P1") ->
             "severity": severity, "evidence": evidence}
 
 
+def _boxplot_issues(figure_spec: dict, stats_doc: dict, clean_df: pd.DataFrame | None) -> list[dict]:
+    """Recompute boxplot numbers from stats.json and raw clean.csv observations."""
+    issues = []
+    levels = list((stats_doc.get("structure") or {}).get("levels") or [])
+    desc_by = {row.get("level"): row for row in (stats_doc.get("descriptive") or [])}
+    outcome = stats_doc.get("outcome_field")
+    group = stats_doc.get("group_field")
+    for item in figure_spec.get("values") or []:
+        level = item.get("level")
+        source = desc_by.get(level)
+        if source is None:
+            issues.append({"level": level, "reason": "missing_stats_level"})
+            continue
+        for key in ("n", "mean", "median", "q1", "q3", "min", "max"):
+            if source.get(key) is None or abs(float(source.get(key)) - float(item.get(key))) > 1e-5:
+                issues.append({"level": level, "reason": key, "figure": item.get(key), "stats": source.get(key)})
+        if clean_df is None or outcome not in clean_df.columns or group not in clean_df.columns:
+            continue
+        raw = clean_df.loc[clean_df[group].astype(str) == str(level), outcome].dropna().astype(float).tolist()
+        q1, q3 = float(source.get("q1")), float(source.get("q3"))
+        lo_fence, hi_fence = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+        inside = [v for v in raw if lo_fence <= v <= hi_fence]
+        want_fliers = sorted(round(v, 6) for v in raw if v < lo_fence or v > hi_fence)
+        want_lo = round(min(inside), 6) if inside else round(float(source.get("min")), 6)
+        want_hi = round(max(inside), 6) if inside else round(float(source.get("max")), 6)
+        got_fliers = sorted(round(float(v), 6) for v in (item.get("fliers") or []))
+        if abs(want_lo - float(item.get("whislo"))) > 1e-5:
+            issues.append({"level": level, "reason": "whislo", "figure": item.get("whislo"), "clean": want_lo})
+        if abs(want_hi - float(item.get("whishi"))) > 1e-5:
+            issues.append({"level": level, "reason": "whishi", "figure": item.get("whishi"), "clean": want_hi})
+        if len(want_fliers) != len(got_fliers) or any(
+                abs(a - b) > 1e-5 for a, b in zip(want_fliers, got_fliers)):
+            issues.append({"level": level, "reason": "fliers", "figure": got_fliers, "clean": want_fliers})
+    if len(figure_spec.get("values") or []) != len(stats_doc.get("descriptive") or []):
+        issues.append({"reason": "value_count", "figure": len(figure_spec.get("values") or []),
+                       "stats": len(stats_doc.get("descriptive") or [])})
+    if levels and len([row for row in figure_spec.get("values") or [] if row.get("level") in levels]) != len(levels):
+        issues.append({"reason": "level_set", "expected": levels})
+    return issues
+
+
 def run(work: Path) -> dict:
     work = Path(work)
     rules = load_rules()
@@ -104,6 +145,11 @@ def run(work: Path) -> dict:
         fig_ok = (not mismatches and len(figure_spec.get("values", [])) == len(desc))
         evidence = {"chart": chart, "bars": len(figure_spec.get("values", [])), "stats_levels": len(desc),
                     "summary_mode": error_mode, "mismatches": mismatches}
+    elif chart == "boxplot":
+        mismatches = _boxplot_issues(figure_spec, stats_doc, clean)
+        fig_ok = not mismatches
+        evidence = {"chart": chart, "boxes": len(figure_spec.get("values", [])), "stats_levels": len(desc),
+                    "summary_mode": "boxplot", "mismatches": mismatches}
     else:
         values = figure_spec.get("values")
         nonempty = bool(values) and (bool(values.get("fields")) if isinstance(values, dict) else True)
@@ -182,6 +228,21 @@ def verify(work: Path, result: dict | None = None) -> dict:
     def doc(name: str) -> dict:
         path = work / name
         return read_json(path) if path.exists() else {}
+
+    manifest_doc = doc("manifest.json")
+    integrity_issues = []
+    for stage in manifest_doc.get("stages", []):
+        for item in stage.get("outputs", []):
+            path = Path(str(item.get("path", "")))
+            expected = item.get("sha256")
+            if expected and not path.exists():
+                integrity_issues.append({"stage": stage.get("stage"), "missing": str(path)})
+            elif expected and sha256(path) != expected:
+                integrity_issues.append({"stage": stage.get("stage"), "hash_changed": str(path)})
+    checks.append(_vcheck("artifact_integrity", "清单记录的产物哈希与磁盘一致",
+                          bool(manifest_doc.get("stages")) and not integrity_issues,
+                          {"issues": integrity_issues,
+                           "checked_stages": [s.get("stage") for s in manifest_doc.get("stages", [])]}))
 
     field_map = doc("field_map.json")
     import_report = doc("import_report.json")
@@ -275,6 +336,7 @@ def verify(work: Path, result: dict | None = None) -> dict:
                    and all(step.get("status") == "skipped_resume" for step in steps[:5]))
     steps_ok = (len(steps) >= 5 if expected_ok else len(steps) >= 1)
     used_steps = [step for step in steps if step.get("status") != "skipped_resume"]
+    expected_min = 19 if ((field_map.get("roles") or {}).get("group")) else 17
     if resume_only:
         ledger_ok = expected_ok and checkpoints_doc.get("verdict") == "pass"
     elif expected_ok:
@@ -282,7 +344,7 @@ def verify(work: Path, result: dict | None = None) -> dict:
                      and all(step.get("status") in ("ok", "skipped_resume") for step in steps[:5])
                      and len(assertions) == sum(len(step.get("assertions") or []) for step in steps)
                      and assertions_ok == len(assertions)
-                     and (len(assertions) >= 19 if len(used_steps) >= 5 else len(assertions) >= 1))
+                     and (len(assertions) >= expected_min if len(used_steps) >= 5 else len(assertions) >= 1))
     else:
         ledger_ok = (len(assertions) == sum(len(step.get("assertions") or []) for step in steps))
     checks.append(_vcheck("steps_ledger", "steps.jsonl 账本与断言证据完整",
@@ -327,6 +389,9 @@ def verify(work: Path, result: dict | None = None) -> dict:
             figure_issues.append({"reason": "value_count",
                                   "figure": len(figure_spec.get("values") or []),
                                   "stats": len(descriptive)})
+    elif figure_chart == "boxplot":
+        clean_df = pd.read_csv(work / "clean.csv") if (work / "clean.csv").exists() else None
+        figure_issues.extend(_boxplot_issues(figure_spec, stats_doc, clean_df))
     else:
         values = figure_spec.get("values")
         if not (figure_selection.get("rule") and figure_selection.get("reason")):
@@ -472,7 +537,7 @@ def verify(work: Path, result: dict | None = None) -> dict:
         cp_issues.append({"check": "outlier_count", "checkpoint": outlier_cp.get("flagged_in_report"),
                           "clean": clean_outlier_count})
     fig_cp = (cp_by_id.get("figure_matches_stats") or {})
-    if figure_chart in ("bar_error", "bar"):
+    if figure_chart in ("bar_error", "bar", "boxplot"):
         fig_cp_ev = fig_cp.get("evidence") or {}
         if fig_cp_ev.get("mismatches"):
             cp_issues.append({"check": "figure_checkpoint_mismatches", "mismatches": fig_cp_ev.get("mismatches")})
@@ -509,6 +574,7 @@ def verify(work: Path, result: dict | None = None) -> dict:
                   "policy": fm_unit.get("policy"), "ok": fm_unit.get("ok"),
                   "mismatches": fm_unit.get("mismatches", [])},
         "figure": {"formats": formats, "bars": len(figure_spec.get("values") or []),
+                   "chart": figure_chart,
                    "summary_mode": error_mode, "dpi": meta_figure.get("dpi"),
                    "primary_figure": Path(primary).name if primary else None},
         "report": {"verify_verified": report_verify.get("verified"),

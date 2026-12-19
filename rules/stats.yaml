@@ -84,6 +84,10 @@ figure_letters:
   refuse_note: "存在非传递比较，无法给出一致的字母标注，已改为逐对标注"
 figure:
   chart_selection:
+    - id: boxplot_requested
+      when: requested_chart == "boxplot"
+      chart: boxplot
+      reason: "explicit boxplot request (task text or case.json#overrides.chart): Tukey box per group"
     - id: correlation_heatmap
       when: n_numeric >= 3
       chart: correlation_heatmap
@@ -103,7 +107,7 @@ figure:
     - id: histogram
       when: n_numeric >= 1
       chart: histogram
-      reason: "single numeric measure: distribution histogram"
+      reason: "single numeric measure without a grouping: histogram is declared in the table but not implemented in stage 4; raises E_UNSUPPORTED_CHART instead of silently falling back"
   profiles:
     single_column:
       width_mm: 89

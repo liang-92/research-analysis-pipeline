@@ -1,8 +1,8 @@
 """Minimal deterministic renderer for stage 4.
 
-This is not a general plotting library: it draws exactly one thing, a group
-comparison with a dispersion whisker and letters, and it draws it from a spec
-dict so the numbers on the picture can be traced back to stats.json.
+This is not a general plotting library: it renders the declared chart families
+(grouped bar, time series, scatter, correlation heatmap, boxplot) directly from a
+spec dict so the numbers on the picture can be traced back to stats.json.
 """
 
 from __future__ import annotations
@@ -154,6 +154,51 @@ def _render_heatmap(spec: dict, outdir: Path, fig) -> dict:
     return {"fields": len(fields)}
 
 
+def _render_boxplot(spec: dict, outdir: Path, fig) -> dict:
+    ax = fig.add_subplot(111)
+    values = spec.get("values") or []
+    stats = []
+    for row in values:
+        stats.append({
+            "label": str(row.get("level")),
+            "med": float(row["median"]), "q1": float(row["q1"]), "q3": float(row["q3"]),
+            "whislo": float(row["whislo"]), "whishi": float(row["whishi"]),
+            "fliers": [float(v) for v in (row.get("fliers") or [])],
+            "mean": float(row.get("mean")),
+        })
+    positions = np.arange(1, len(stats) + 1)
+    box = ax.bxp(stats, positions=positions, widths=0.55, showfliers=True, showmeans=True,
+                 patch_artist=True,
+                 boxprops={"facecolor": PALETTE[0], "edgecolor": "black", "linewidth": 0.6, "alpha": 0.85},
+                 medianprops={"color": "black", "linewidth": 0.9},
+                 meanprops={"marker": "D", "markerfacecolor": "white", "markeredgecolor": "black",
+                            "markersize": 3},
+                 whiskerprops={"linewidth": 0.8}, capprops={"linewidth": 0.8},
+                 flierprops={"marker": "o", "markersize": 2.5, "markeredgecolor": "black",
+                             "markerfacecolor": "none"})
+    ax.set_xticks(positions)
+    ax.set_xticklabels([f"{row.get('level')}\nn={row.get('n')}" for row in values])
+    ax.set_xlim(0.3, len(stats) + 0.7)
+    y_limits = (spec.get("axes") or {}).get("y", {}).get("limits")
+    if y_limits and y_limits[0] is not None and y_limits[1] is not None:
+        ax.set_ylim(float(y_limits[0]), float(y_limits[1]))
+        span = float(y_limits[1]) - float(y_limits[0])
+    else:
+        span = 1.0
+    ax.set_xlabel(spec["labels"]["x"])
+    ax.set_ylabel(spec["labels"]["y"])
+    ax.grid(axis="y", alpha=0.25, linewidth=0.4)
+    ax.set_axisbelow(True)
+    for idx, row in enumerate(values):
+        letter = row.get("letter")
+        if letter:
+            top = max(float(row.get("whishi") or row["q3"]), float(row["q3"])) + 0.025 * span
+            ax.text(positions[idx], top, str(letter), ha="center", va="bottom", fontsize=7)
+    return {"groups": len(values), "samples": int(sum(int(row.get("n") or 0) for row in values)),
+            "medians": [round(float(row["median"]), 6) for row in values],
+            "quartiles": [[round(float(row["q1"]), 6), round(float(row["q3"]), 6)] for row in values]}
+
+
 def render_figure(spec: dict, outdir: Path) -> dict:
     """Render the selected chart family and save all declared formats."""
     apply_style()
@@ -169,7 +214,7 @@ def render_figure(spec: dict, outdir: Path) -> dict:
         result.update({"chart": chart})
         return result
     draw = {"time_series": _render_time_series, "scatter": _render_scatter,
-            "correlation_heatmap": _render_heatmap}.get(chart)
+            "correlation_heatmap": _render_heatmap, "boxplot": _render_boxplot}.get(chart)
     errors = []
     if draw is None:
         plt.close(fig)

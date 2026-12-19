@@ -22,14 +22,14 @@ python pipeline.py --case case.json --out out/ --stage stats
 1. `s1_import`：表头归一（单位拆分、空白折叠、同义词）、类型推断、角色分配、主键 left join；逐列写 `field_map.json`，检查声明单位差异（不换算、记录 flags）。
 2. `s2_clean`：按 `rules/cleaning.yaml#order` 记录每步前后行数与分布；常量列/空列删除不触碰 key/group/outcome/flag；重复主键超限显式拒绝 `DUPLICATE_PRIMARY_KEY`，不抛原始 `KeyError`；非数值 outcome 抛 `E_VALUE_PARSE` 带列名与行号；同时检测近似重复行并写 flags。
 3. `s3_stats`：结构描述量、假设校验、按决策表选检验（student_t / welch_t / mann_whitney / anova / kruskal）；适用检验输出 `effect_ci`（确定性 bootstrap：固定随机种子、重抽样次数、样本数与方法），不适用写 `not_applicable`/limits；单位差异与近似重复进入 flags/anomalies。
-4. `s4_figure`：按数据结构在 `bar_error`、时间序列、散点、相关性热图间选型，`figure_spec.json` 记录选型依据；不支持的结构显式 `partial/limits`，不静默产错图。
+4. `s4_figure`：按数据结构在 `bar_error`、时间序列、散点、相关性热图、箱线图间选型（支持 `overrides.chart` 或任务文本请求），`figure_spec.json` 记录选型依据；不支持/缺前提显式 `failed`（`E_UNSUPPORTED_CHART`）或 `partial`，不静默产错图。
 5. `s5_report`：套 `rules/report.yaml`，占位符只从 `stats.json` 取数；全文数字必须能回到 stats/clean/import 或白名单，否则 `partial`。
 
 ## 输出、核对与恢复
 
 `result.json` 含 case_id、status（ok/partial/failed）、stages、failures、checkpoints、artifacts、verification、recover、steps、sources、change_records、anomalies、uncertainty、limits。`work/` 下保存 `field_map.json`、`import_report.json`、`clean.csv`、`clean_report.json`、`stats.json`、`figure_spec.json`、`figures/*`、`report.md`、`report_verify.json`、`checkpoints.json`、`manifest.json`、`decisions.json`、`steps.jsonl`。
 
-独立核验 `verification.json` 会重新读取磁盘产物，复算 imported/clean/stats 行数、描述统计、效应量与 CI、图值与 stats 一致、报告数字、checkpoint 数字、单位 flags 与续跑账本；任一不一致或缺文件则非 pass。`--resume` 仅在 manifest 记录 ok 且所有输出哈希一致时跳过；删改末段输出后恢复应只重跑受影响阶段并重新通过核验。
+独立核验 `verification.json` 会重新读取磁盘产物并核对 manifest 哈希（`artifact_integrity`），复算 imported/clean/stats 行数、描述统计、效应量与 CI、四类图与 stats 一致、箱线图五数/离群点、报告数字、checkpoint 数字、单位与近似重复 flags 及续跑账本；任一不一致或缺文件则非 pass。`--resume` 仅在 manifest 记录 ok 且所有输出哈希一致时跳过；删改末段输出后恢复应只重跑受影响阶段并重新通过核验。
 
 ## 失败与降级边界
 

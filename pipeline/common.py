@@ -64,6 +64,10 @@ class DivisionByZeroError(StructuredStageError):
     code = "E_DIVISION_BY_ZERO"
 
 
+class UnsupportedChartError(StructuredStageError):
+    code = "E_UNSUPPORTED_CHART"
+
+
 def load_rules() -> dict:
     return {p.stem: yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(RULES.glob("*.yaml"))}
 
