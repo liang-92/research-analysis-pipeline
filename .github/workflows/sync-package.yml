@@ -1,3 +1,4 @@
+# retry sync
 name: Sync frozen package
 on:
   push:
@@ -18,7 +19,7 @@ jobs:
           PKG_VERSION: "v0.9.0"
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "$PKG_URL" -o /tmp/pkg.zip
+          curl -fsSL --retry 5 --retry-all-errors "$PKG_URL" -o /tmp/pkg.zip
           echo "$PKG_SHA256  /tmp/pkg.zip" | sha256sum -c -
           rm -rf /tmp/pkg && mkdir -p /tmp/pkg
           unzip -q /tmp/pkg.zip -d /tmp/pkg
