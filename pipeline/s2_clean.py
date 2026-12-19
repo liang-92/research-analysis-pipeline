@@ -71,6 +71,41 @@ def _flag_outliers(df: pd.DataFrame, outcome: str, group: str | None, cfg: dict)
     return flags, detail
 
 
+
+def _near_duplicates(df: pd.DataFrame, outcome: str) -> dict:
+    """Flag (never delete) near-duplicate rows differing only by a tiny outcome delta."""
+    if len(df) > 2000 or outcome not in df.columns:
+        return {"flagged_pairs": 0, "examples": [], "rule": "skipped_large_or_missing_outcome",
+                "action": "flag_only"}
+    other_cols = [c for c in df.columns if c not in (outcome, "outlier_flag")]
+    buckets: dict[tuple, list[tuple[int, float]]] = {}
+    for idx, row in df.iterrows():
+        key = tuple("" if pd.isna(row[c]) else str(row[c]).strip().casefold() for c in other_cols)
+        try:
+            val = float(row[outcome])
+        except (TypeError, ValueError):
+            continue
+        if pd.isna(val):
+            continue
+        buckets.setdefault(key, []).append((int(idx), val))
+    count, examples = 0, []
+    for key, rows in buckets.items():
+        if len(rows) < 2:
+            continue
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                vi, vj = rows[i][1], rows[j][1]
+                scale = max(abs(vi), abs(vj), 1e-12)
+                if vi != vj and abs(vi - vj) / scale <= 0.005:
+                    count += 1
+                    if len(examples) < 10:
+                        examples.append({"row_a": rows[i][0], "row_b": rows[j][0],
+                                         "outcome_a": vi, "outcome_b": vj,
+                                         "key": list(key)})
+    return {"flagged_pairs": count, "examples": examples,
+            "rule": "same non-outcome fields + relative outcome delta <= 0.005",
+            "action": "flag_only"}
+
 def run(work: Path, case: dict | None = None) -> dict:
     rules = load_rules()
     cleaning = rules["cleaning"]
@@ -183,6 +218,7 @@ def run(work: Path, case: dict | None = None) -> dict:
                 df, outcome, group if group and group in df.columns else None) if rows_after else {},
         })
 
+    near_duplicates = _near_duplicates(df, outcome)
     out = work / "clean.csv"
     df.to_csv(out, index=False, encoding="utf-8")
     stage.add_output(out, rows=len(df))
@@ -202,6 +238,8 @@ def run(work: Path, case: dict | None = None) -> dict:
                      "method": cleaning["outliers"]["method"],
                      "action": cleaning["outliers"]["action"]},
         "duplicates": key_dedupe,
+        "near_duplicates": near_duplicates,
+        "flags": {"approximate_duplicates": near_duplicates},
         "levels": natural_sort(df[group].dropna()) if group and group in df.columns else [],
         "drop_fraction": round(drop_fraction, 4),
     }

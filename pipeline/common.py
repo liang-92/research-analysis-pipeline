@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +42,26 @@ class DuplicatePrimaryKeyError(StructuredStageError):
 
 class FieldMissingError(StructuredStageError):
     code = "E_FIELD_MISSING"
+
+
+class EmptyTableError(StructuredStageError):
+    code = "E_EMPTY_TABLE"
+
+
+class EncodingReadError(StructuredStageError):
+    code = "E_ENCODING"
+
+
+class PermissionDeniedError(StructuredStageError):
+    code = "E_PERMISSION_DENIED"
+
+
+class SqliteConnectionError(StructuredStageError):
+    code = "E_SQLITE_CONNECTION"
+
+
+class DivisionByZeroError(StructuredStageError):
+    code = "E_DIVISION_BY_ZERO"
 
 
 def load_rules() -> dict:
@@ -86,27 +107,95 @@ def natural_sort(values) -> list:
 
 
 def read_table(path: Path, nulls: set[str] | None = None) -> tuple[pd.DataFrame, dict]:
-    """Read CSV/TSV/XLSX, trying encodings in order. Records what worked."""
+    """Read CSV/TSV/XLSX/SQLite with explicit, auditable failure boundaries."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"table not found: {path}")
-    log = {"path": str(path), "sha256": sha256(path), "bytes": path.stat().st_size}
-    if path.suffix.lower() in (".xlsx", ".xls"):
-        df = pd.read_excel(path)
-        log.update(encoding="binary", reader="openpyxl")
-        return df, log
-    last = None
-    for enc in ENCODINGS:
+    try:
+        raw = path.read_bytes()
+    except PermissionError as exc:
+        raise PermissionDeniedError(f"cannot read table '{path}': {exc}",
+                                    path=str(path), stage="import", action="rejected") from exc
+    except OSError as exc:
+        raise PermissionDeniedError(f"cannot access table '{path}': {exc}",
+                                    path=str(path), stage="import", action="rejected") from exc
+    log = {"path": str(path), "sha256": sha256(path), "bytes": len(raw)}
+    if path.suffix.lower() in (".sqlite", ".db", ".sqlite3"):
+        conn = None
         try:
-            df = pd.read_csv(path, sep=None, engine="python", encoding=enc)
-            log.update(encoding=enc, reader="csv")
-            break
-        except Exception as exc:  # noqa: BLE001 - walk the encoding chain
-            last = exc
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            tables = [row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()]
+            if not tables:
+                raise SqliteConnectionError(
+                    f"SQLite database '{path.name}' has no readable table",
+                    path=str(path), stage="import", reason="no_tables", action="rejected")
+            table = tables[0]
+            df = pd.read_sql_query(f'SELECT * FROM "{table}"', conn)
+            log.update(encoding="sqlite", reader="sqlite3", sqlite_table=table,
+                       sqlite_tables=tables)
+        except StructuredStageError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - connection/corruption/permission
+            raise SqliteConnectionError(
+                f"SQLite connection failed for '{path.name}': {type(exc).__name__}: {exc}",
+                path=str(path), stage="import", reason=type(exc).__name__, action="rejected") from exc
+        finally:
+            if conn is not None:
+                conn.close()
+    elif path.suffix.lower() in (".xlsx", ".xls"):
+        try:
+            df = pd.read_excel(path)
+        except PermissionError as exc:
+            raise PermissionDeniedError(f"cannot read '{path.name}': {exc}",
+                                        path=str(path), stage="import", action="rejected") from exc
+        except Exception as exc:  # noqa: BLE001
+            raise EncodingReadError(f"could not decode workbook '{path.name}': {type(exc).__name__}: {exc}",
+                                    path=str(path), stage="import", action="rejected") from exc
+        log.update(encoding="binary", reader="openpyxl")
     else:
-        raise ValueError(f"could not parse {path.name}: {last}")
+        if len(raw) == 0 or not raw.strip():
+            raise EmptyTableError(f"table '{path.name}' is empty",
+                                  path=str(path), stage="import", rows=0, columns=0, action="rejected")
+        last = None
+        df = None
+        attempted = []
+        for enc in ("utf-8-sig", "utf-8", "gb18030"):
+            attempted.append(enc)
+            try:
+                df = pd.read_csv(path, sep=None, engine="python", encoding=enc)
+                log.update(encoding=enc, reader="csv")
+                break
+            except PermissionError as exc:
+                raise PermissionDeniedError(f"cannot read '{path.name}': {exc}",
+                                            path=str(path), stage="import", action="rejected") from exc
+            except pd.errors.EmptyDataError as exc:
+                raise EmptyTableError(f"table '{path.name}' has no readable columns",
+                                      path=str(path), stage="import", rows=0, columns=0, action="rejected") from exc
+            except Exception as exc:  # noqa: BLE001 - try next encoding
+                last = exc
+        if df is None:
+            binary_like = b"\x00" in raw or any(b < 9 or 13 < b < 32 for b in raw[:4096])
+            if not binary_like and all(9 <= b <= 13 or 32 <= b <= 255 for b in raw[:4096]):
+                try:
+                    df = pd.read_csv(path, sep=None, engine="python", encoding="latin-1")
+                    log.update(encoding="latin-1-fallback", reader="csv")
+                except Exception as exc:  # noqa: BLE001
+                    last = exc
+                    df = None
+        if df is None:
+            raise EncodingReadError(
+                f"could not decode table '{path.name}' with {attempted}: {last}",
+                path=str(path), stage="import", attempted_encodings=attempted,
+                bytes=len(raw), reason=type(last).__name__ if last else "decode_failed",
+                action="rejected") from last
     if nulls:
         df = df.replace({v: np.nan for v in nulls})
+    if df is None or len(df.columns) == 0 or len(df) == 0:
+        raise EmptyTableError(f"table '{path.name}' has no data rows",
+                              path=str(path), stage="import",
+                              rows=int(len(df)) if df is not None else 0,
+                              columns=int(len(df.columns)) if df is not None else 0, action="rejected")
     log["rows_read"] = int(len(df))
     log["columns_read"] = [str(c) for c in df.columns]
     return df, log

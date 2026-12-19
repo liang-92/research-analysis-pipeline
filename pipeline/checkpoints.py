@@ -87,21 +87,33 @@ def run(work: Path) -> dict:
                        "levene_present": bool(stats_doc["structure"].get("levene")),
                        "rationale_items": len(trace)}))
 
-    # 5 图上数值与统计表同源：按图规格自己的汇总口径取值（全图 sd 或全图 iqr）
+    # 5 图上数值与统计表同源；非条形图核对选型依据与数值非空
     desc = {row["level"]: row for row in stats_doc["descriptive"]}
-    error_mode = ((figure_spec.get("annotations", {}).get("error_bar", {}) or {}).get("kind", "sd"))
-    mismatches = []
-    for row in figure_spec["values"]:
-        source = desc.get(row["level"])
-        expected = None
-        if source is not None:
-            expected = source["mean"] if error_mode == "sd" else source["median"]
-        if source is None or expected is None or abs(expected - row["centre"]) > 1e-9:
-            mismatches.append({"level": row["level"], "figure": row["centre"], "stats": expected})
-    checks.append(_cp("figure_matches_stats", "图上的每个数值都等于 stats.json 里的对应值",
-                      not mismatches and len(figure_spec["values"]) == len(desc),
-                      {"bars": len(figure_spec["values"]), "stats_levels": len(desc),
-                       "summary_mode": error_mode, "mismatches": mismatches}))
+    chart = figure_spec.get("chart")
+    selection = figure_spec.get("chart_selection") or {}
+    if chart in ("bar_error", "bar"):
+        error_mode = ((figure_spec.get("annotations", {}).get("error_bar", {}) or {}).get("kind", "sd"))
+        mismatches = []
+        for row in figure_spec.get("values", []):
+            source = desc.get(row["level"])
+            expected = None
+            if source is not None:
+                expected = source["mean"] if error_mode == "sd" else source["median"]
+            if source is None or expected is None or abs(expected - row["centre"]) > 1e-9:
+                mismatches.append({"level": row["level"], "figure": row["centre"], "stats": expected})
+        fig_ok = (not mismatches and len(figure_spec.get("values", [])) == len(desc))
+        evidence = {"chart": chart, "bars": len(figure_spec.get("values", [])), "stats_levels": len(desc),
+                    "summary_mode": error_mode, "mismatches": mismatches}
+    else:
+        values = figure_spec.get("values")
+        nonempty = bool(values) and (bool(values.get("fields")) if isinstance(values, dict) else True)
+        fig_ok = bool(selection.get("rule") and selection.get("reason") and nonempty)
+        evidence = {"chart": chart, "selection_rule": selection.get("rule"),
+                    "selection_reason": selection.get("reason"),
+                    "value_count": len(values) if values is not None else 0,
+                    "mismatches": [] if fig_ok else ["missing selection basis or values"]}
+    checks.append(_cp("figure_matches_stats", "图型选型有依据且图上数值与 stats.json 同源",
+                      fig_ok, evidence))
 
     # 6 可复现：清单完整、哈希一致
     stages = manifest.get("stages", [])
@@ -262,12 +274,17 @@ def verify(work: Path, result: dict | None = None) -> dict:
     resume_only = (len(steps) >= 5
                    and all(step.get("status") == "skipped_resume" for step in steps[:5]))
     steps_ok = (len(steps) >= 5 if expected_ok else len(steps) >= 1)
+    used_steps = [step for step in steps if step.get("status") != "skipped_resume"]
     if resume_only:
         ledger_ok = expected_ok and checkpoints_doc.get("verdict") == "pass"
+    elif expected_ok:
+        ledger_ok = (steps_ok
+                     and all(step.get("status") in ("ok", "skipped_resume") for step in steps[:5])
+                     and len(assertions) == sum(len(step.get("assertions") or []) for step in steps)
+                     and assertions_ok == len(assertions)
+                     and (len(assertions) >= 19 if len(used_steps) >= 5 else len(assertions) >= 1))
     else:
-        ledger_ok = (steps_ok and len(assertions) == sum(len(step.get("assertions") or []) for step in steps)
-                     and (not expected_ok or (len(assertions) >= 19 and assertions_ok == len(assertions)
-                                              and all(step.get("status") == "ok" for step in steps[:5]))))
+        ledger_ok = (len(assertions) == sum(len(step.get("assertions") or []) for step in steps))
     checks.append(_vcheck("steps_ledger", "steps.jsonl 账本与断言证据完整",
                           ledger_ok,
                           {"steps": len(steps), "assertions_total": len(assertions),
@@ -278,35 +295,67 @@ def verify(work: Path, result: dict | None = None) -> dict:
                                                   if step.get("fallback")]}))
 
     figure_issues = []
+    figure_chart = figure_spec.get("chart")
+    figure_selection = figure_spec.get("chart_selection") or {}
     error_mode = ((figure_spec.get("annotations") or {}).get("error_bar") or {}).get("kind", "sd")
     desc_by_level = {row.get("level"): row for row in descriptive}
-    for item in figure_spec.get("values") or []:
-        source = desc_by_level.get(item.get("level"))
-        if source is None:
-            figure_issues.append({"level": item.get("level"), "reason": "missing_stats_level"})
-            continue
-        expected_centre = source.get("mean") if error_mode == "sd" else source.get("median")
-        if expected_centre is None or abs(float(expected_centre) - float(item.get("centre"))) > 1e-6:
-            figure_issues.append({"level": item.get("level"), "reason": "centre",
-                                  "figure": item.get("centre"), "stats": expected_centre})
-        if int(item.get("n") or 0) != int(source.get("n") or 0):
-            figure_issues.append({"level": item.get("level"), "reason": "n",
-                                  "figure": item.get("n"), "stats": source.get("n")})
-        if error_mode == "iqr":
-            want_lower, want_upper = source.get("q1"), source.get("q3")
-        else:
-            want_lower = round(float(source.get("mean")) - float(source.get("sd")), 6)
-            want_upper = round(float(source.get("mean")) + float(source.get("sd")), 6)
-        if (want_lower is None or want_upper is None
-                or abs(float(want_lower) - float(item.get("lower"))) > 1e-5
-                or abs(float(want_upper) - float(item.get("upper"))) > 1e-5):
-            figure_issues.append({"level": item.get("level"), "reason": "interval",
-                                  "figure": [item.get("lower"), item.get("upper")],
-                                  "stats": [want_lower, want_upper]})
-    if len(figure_spec.get("values") or []) != len(descriptive):
-        figure_issues.append({"reason": "value_count",
-                              "figure": len(figure_spec.get("values") or []),
-                              "stats": len(descriptive)})
+    if figure_chart in ("bar_error", "bar"):
+        for item in figure_spec.get("values") or []:
+            source = desc_by_level.get(item.get("level"))
+            if source is None:
+                figure_issues.append({"level": item.get("level"), "reason": "missing_stats_level"})
+                continue
+            expected_centre = source.get("mean") if error_mode == "sd" else source.get("median")
+            if expected_centre is None or abs(float(expected_centre) - float(item.get("centre"))) > 1e-6:
+                figure_issues.append({"level": item.get("level"), "reason": "centre",
+                                      "figure": item.get("centre"), "stats": expected_centre})
+            if int(item.get("n") or 0) != int(source.get("n") or 0):
+                figure_issues.append({"level": item.get("level"), "reason": "n",
+                                      "figure": item.get("n"), "stats": source.get("n")})
+            if error_mode == "iqr":
+                want_lower, want_upper = source.get("q1"), source.get("q3")
+            else:
+                want_lower = round(float(source.get("mean")) - float(source.get("sd")), 6)
+                want_upper = round(float(source.get("mean")) + float(source.get("sd")), 6)
+            if (want_lower is None or want_upper is None
+                    or abs(float(want_lower) - float(item.get("lower"))) > 1e-5
+                    or abs(float(want_upper) - float(item.get("upper"))) > 1e-5):
+                figure_issues.append({"level": item.get("level"), "reason": "interval",
+                                      "figure": [item.get("lower"), item.get("upper")],
+                                      "stats": [want_lower, want_upper]})
+        if len(figure_spec.get("values") or []) != len(descriptive):
+            figure_issues.append({"reason": "value_count",
+                                  "figure": len(figure_spec.get("values") or []),
+                                  "stats": len(descriptive)})
+    else:
+        values = figure_spec.get("values")
+        if not (figure_selection.get("rule") and figure_selection.get("reason")):
+            figure_issues.append({"reason": "missing_selection_basis", "chart": figure_chart})
+        if not values:
+            figure_issues.append({"reason": "missing_values", "chart": figure_chart})
+        # Cross-check time-series sample counts against clean.csv group sizes.
+        if figure_chart == "time_series" and (work / "clean.csv").exists():
+            clean_df = pd.read_csv(work / "clean.csv")
+            outcome = stats_doc.get("outcome_field")
+            expected_rows = int(clean_df[outcome].notna().sum()) if outcome in clean_df.columns else None
+            observed_rows = sum(int(row.get("n") or 0) for row in (values or []))
+            if expected_rows is not None and observed_rows > expected_rows:
+                figure_issues.append({"reason": "time_series_row_count",
+                                      "figure_rows": observed_rows, "clean_nonnull": expected_rows})
+        # Heatmap correlation matrix must be square, symmetric and in [-1, 1].
+        if figure_chart == "correlation_heatmap" and isinstance(values, dict):
+            fields = values.get("fields") or []
+            matrix = values.get("matrix") or []
+            if len(matrix) != len(fields) or any(len(row) != len(fields) for row in matrix):
+                figure_issues.append({"reason": "heatmap_shape", "fields": len(fields)})
+            else:
+                for i in range(len(matrix)):
+                    if matrix[i][i] is None or abs(float(matrix[i][i]) - 1.0) > 1e-6:
+                        figure_issues.append({"reason": "heatmap_diagonal", "index": i})
+                    for j in range(len(matrix)):
+                        if matrix[i][j] is not None and (abs(float(matrix[i][j])) > 1.000001
+                                                         or abs(float(matrix[i][j]) - float(matrix[j][i])) > 1e-6):
+                            figure_issues.append({"reason": "heatmap_value", "i": i, "j": j})
     meta_figure = figure_report.get("figure") or {}
     fig_files = meta_figure.get("files") or []
     formats = sorted({item.get("format") for item in fig_files})
@@ -323,9 +372,11 @@ def verify(work: Path, result: dict | None = None) -> dict:
     if not {"pdf", "svg", "png"} <= set(formats):
         file_problems.append({"formats": formats})
     checks.append(_vcheck("figure_matches_stats",
-                          "图上数值、误差区间、格式与 stats.json 复算一致",
+                          "图上数值、选型依据、格式与 stats.json 复算一致",
                           not figure_issues and not file_problems,
-                          {"summary_mode": error_mode, "bars": len(figure_spec.get("values") or []),
+                          {"chart": figure_chart, "selection_rule": figure_selection.get("rule"),
+                           "summary_mode": error_mode,
+                           "values": len(figure_spec.get("values") or []),
                            "formats": formats, "files": len(fig_files),
                            "issues": figure_issues, "file_problems": file_problems}))
 
@@ -357,6 +408,81 @@ def verify(work: Path, result: dict | None = None) -> dict:
                           and result.get("checkpoints", {}).get("verdict") == checkpoints_doc.get("verdict"),
                           {"checkpoints_verdict": checkpoints_doc.get("verdict"),
                            "result_checkpoints": result.get("checkpoints")}))
+
+
+    # Independent cross-artifact numeric consistency: effect CI, flags, checkpoints vs result.
+    stats_issues = []
+    test_doc = stats_doc.get("test") or {}
+    test_name = test_doc.get("name")
+    ci = test_doc.get("effect_ci") or {}
+    stats_limits = stats_doc.get("limits") or []
+    if test_name in ("insufficient", "none", None):
+        if ci.get("status") not in ("not_applicable", None):
+            stats_issues.append({"check": "effect_ci_should_be_not_applicable", "status": ci.get("status")})
+        if ci.get("status") != "not_applicable" or not any(
+                isinstance(x, dict) and x.get("code") == "effect_ci_not_applicable" for x in stats_limits):
+            stats_issues.append({"check": "effect_ci_limit_missing", "limits": stats_limits})
+    elif ci.get("status") == "ok":
+        for field in ("method", "seed", "resamples", "sample_n", "lower", "upper"):
+            if ci.get(field) is None:
+                stats_issues.append({"check": "effect_ci_field_missing", "field": field})
+        if (ci.get("lower") is not None and ci.get("upper") is not None
+                and float(ci["lower"]) > float(ci["upper"]) + 1e-12):
+            stats_issues.append({"check": "effect_ci_bounds", "lower": ci.get("lower"), "upper": ci.get("upper")})
+        if isinstance(ci.get("sample_n"), list):
+            sample_total = sum(int(x) for x in ci["sample_n"])
+            desc_total = sum(int(row.get("n") or 0) for row in descriptive)
+            if sample_total != desc_total:
+                stats_issues.append({"check": "effect_ci_sample_n", "ci": sample_total, "desc": desc_total})
+        if int(ci.get("resamples") or 0) <= 0:
+            stats_issues.append({"check": "effect_ci_resamples", "value": ci.get("resamples")})
+    else:
+        if not any(isinstance(x, dict) and x.get("code") == "effect_ci_not_applicable" for x in stats_limits):
+            stats_issues.append({"check": "effect_ci_not_ok_without_limit", "status": ci.get("status")})
+    flags = stats_doc.get("flags") or {}
+    for field in ("unit_differences", "approximate_duplicates"):
+        if field not in flags:
+            stats_issues.append({"check": "flags_field_missing", "field": field})
+    near = clean_report.get("near_duplicates") or {}
+    if ((flags.get("approximate_duplicates") or {}).get("count") or 0) != int(near.get("flagged_pairs") or 0):
+        stats_issues.append({"check": "near_duplicate_flag_mismatch",
+                             "stats": (flags.get("approximate_duplicates") or {}).get("count"),
+                             "clean": near.get("flagged_pairs")})
+    checks.append(_vcheck("effect_ci_and_flags",
+                          "effect_ci 方法/种子/样本数完整，不适用有 limits，单位与近似重复 flags 与 clean 一致",
+                          not stats_issues,
+                          {"test": test_name, "effect_ci": ci, "flags": flags,
+                           "limits": stats_limits, "issues": stats_issues}))
+
+    cp_issues = []
+    cp_result = result.get("checkpoints") or {}
+    if cp_result.get("passed") != checkpoints_doc.get("checkpoints_passed"):
+        cp_issues.append({"check": "passed", "result": cp_result.get("passed"),
+                          "doc": checkpoints_doc.get("checkpoints_passed")})
+    if cp_result.get("total") != checkpoints_doc.get("checkpoints_total"):
+        cp_issues.append({"check": "total", "result": cp_result.get("total"),
+                          "doc": checkpoints_doc.get("checkpoints_total")})
+    if cp_result.get("failed", []) != checkpoints_doc.get("failed", []):
+        cp_issues.append({"check": "failed", "result": cp_result.get("failed"),
+                          "doc": checkpoints_doc.get("failed")})
+    cp_by_id = {c.get("id"): c for c in checkpoints_doc.get("checks", [])}
+    outlier_cp = (cp_by_id.get("outliers") or {}).get("evidence") or {}
+    clean_outlier_count = int(clean_report.get("outliers", {}).get("flagged") or 0)
+    if outlier_cp.get("flagged_in_report") != clean_outlier_count:
+        cp_issues.append({"check": "outlier_count", "checkpoint": outlier_cp.get("flagged_in_report"),
+                          "clean": clean_outlier_count})
+    fig_cp = (cp_by_id.get("figure_matches_stats") or {})
+    if figure_chart in ("bar_error", "bar"):
+        fig_cp_ev = fig_cp.get("evidence") or {}
+        if fig_cp_ev.get("mismatches"):
+            cp_issues.append({"check": "figure_checkpoint_mismatches", "mismatches": fig_cp_ev.get("mismatches")})
+    checks.append(_vcheck("checkpoint_numbers_consistent",
+                          "checkpoints 数字/结论与 stats、clean、figure、result 一致",
+                          not cp_issues,
+                          {"checkpoints": {"total": checkpoints_doc.get("checkpoints_total"),
+                                           "passed": checkpoints_doc.get("checkpoints_passed"),
+                                           "failed": checkpoints_doc.get("failed")},
+                           "issues": cp_issues}))
 
     failed = [check["id"] for check in checks if check["status"] != "pass"]
     verdict = "pass" if (not failed and result.get("status") == "ok") else (

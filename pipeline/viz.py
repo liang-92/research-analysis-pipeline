@@ -82,12 +82,107 @@ def render_bar(spec: dict, outdir: Path) -> dict:
         if letter:
             ax.text(i, top * 1.02 if top else top + 0.02, letter, ha="center", va="bottom", fontsize=7)
     fig.tight_layout(pad=0.4)
-    files = []
-    for fmt in spec["export"]["formats"]:
-        target = outdir / f"{spec['case_id']}_{spec['chart']}.{fmt}"
-        kwargs = {"dpi": spec["export"]["dpi"]} if fmt in ("png", "tiff") else {}
-        fig.savefig(target, format=fmt, **kwargs)
-        files.append({"format": fmt, "path": str(target), "bytes": target.stat().st_size})
+    files, errors = _save_formats(fig, spec, outdir)
     plt.close(fig)
-    return {"files": files, "dpi": spec["export"]["dpi"],
+    return {"files": files, "errors": errors, "ok": not errors, "dpi": spec["export"]["dpi"],
             "pixel": [int(round(width_in * spec["export"]["dpi"])), int(round(height_in * spec["export"]["dpi"]))]}
+
+def _save_formats(fig, spec: dict, outdir: Path) -> tuple[list[dict], list[dict]]:
+    files, errors = [], []
+    for fmt in spec["export"]["formats"]:
+        target = Path(outdir) / f"{spec['case_id']}_{spec['chart']}.{fmt}"
+        try:
+            kwargs = {"dpi": spec["export"]["dpi"]} if fmt in ("png", "tiff") else {}
+            fig.savefig(target, format=fmt, **kwargs)
+            files.append({"format": fmt, "path": str(target), "bytes": target.stat().st_size})
+        except Exception as exc:  # noqa: BLE001 - keep other formats
+            errors.append({"format": fmt, "error": f"{type(exc).__name__}: {exc}"})
+    return files, errors
+
+
+def _render_time_series(spec: dict, outdir: Path, fig) -> dict:
+    ax = fig.add_subplot(111)
+    rows = spec.get("values") or []
+    levels = spec.get("series_levels") or sorted({str(r.get("level")) for r in rows})
+    times = sorted({str(r.get("time")) for r in rows})
+    for idx, level in enumerate(levels):
+        block = [r for r in rows if str(r.get("level")) == level]
+        if not block:
+            continue
+        lookup = {str(r.get("time")): r for r in block}
+        y = [lookup.get(t, {}).get("mean") for t in times]
+        ax.plot(times, y, marker="o", markersize=3, linewidth=1.2,
+                color=PALETTE[idx % len(PALETTE)], label=str(level))
+    ax.set_xlabel(spec["labels"]["x"])
+    ax.set_ylabel(spec["labels"]["y"])
+    ax.grid(axis="y", alpha=0.25, linewidth=0.4)
+    if len(levels) > 1:
+        ax.legend(frameon=False)
+    step = max(1, len(times) // 8)
+    ax.set_xticks(times[::step])
+    ax.tick_params(axis="x", labelrotation=30)
+    return {"points": len(rows), "series": len(levels)}
+
+
+def _render_scatter(spec: dict, outdir: Path, fig) -> dict:
+    ax = fig.add_subplot(111)
+    pts = spec.get("values") or []
+    ax.scatter([p["x"] for p in pts], [p["y"] for p in pts], s=18, color=PALETTE[0],
+               edgecolor="black", linewidth=0.4)
+    ax.set_xlabel(spec["labels"]["x"])
+    ax.set_ylabel(spec["labels"]["y"])
+    ax.grid(alpha=0.25, linewidth=0.4)
+    return {"points": len(pts)}
+
+
+def _render_heatmap(spec: dict, outdir: Path, fig) -> dict:
+    ax = fig.add_subplot(111)
+    payload = spec.get("values") or {}
+    fields = payload.get("fields") or []
+    matrix = np.asarray([[np.nan if v is None else float(v) for v in row]
+                         for row in payload.get("matrix") or []], dtype=float)
+    im = ax.imshow(matrix, vmin=-1.0, vmax=1.0, cmap="RdBu_r")
+    ax.set_xticks(range(len(fields)))
+    ax.set_yticks(range(len(fields)))
+    ax.set_xticklabels(fields, rotation=30, ha="right")
+    ax.set_yticklabels(fields)
+    for i in range(matrix.shape[0]):
+        for j in range(matrix.shape[1]):
+            if np.isfinite(matrix[i, j]):
+                ax.text(j, i, f"{matrix[i, j]:.2f}", ha="center", va="center", fontsize=6)
+    fig.colorbar(im, ax=ax, shrink=0.85, label="Pearson r")
+    return {"fields": len(fields)}
+
+
+def render_figure(spec: dict, outdir: Path) -> dict:
+    """Render the selected chart family and save all declared formats."""
+    apply_style()
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    width_in = spec["export"]["width_mm"] / 25.4
+    height_in = spec["export"]["height_mm"] / 25.4
+    fig = plt.figure(figsize=(width_in, height_in))
+    chart = spec.get("chart")
+    if chart in ("bar_error", "bar"):
+        plt.close(fig)
+        result = render_bar(spec, outdir)
+        result.update({"chart": chart})
+        return result
+    draw = {"time_series": _render_time_series, "scatter": _render_scatter,
+            "correlation_heatmap": _render_heatmap}.get(chart)
+    errors = []
+    if draw is None:
+        plt.close(fig)
+        return {"files": [], "errors": [{"format": "all", "error": f"unsupported chart type: {chart}"}],
+                "ok": False, "dpi": spec["export"]["dpi"],
+                "pixel": [int(round(width_in * spec["export"]["dpi"])),
+                          int(round(height_in * spec["export"]["dpi"]))], "chart": chart}
+    inventory = draw(spec, outdir, fig)
+    fig.tight_layout(pad=0.4)
+    files, errors = _save_formats(fig, spec, outdir)
+    plt.close(fig)
+    return {"files": files, "errors": errors, "ok": not errors,
+            "dpi": spec["export"]["dpi"], "chart": chart, "inventory": inventory,
+            "pixel": [int(round(width_in * spec["export"]["dpi"])),
+                      int(round(height_in * spec["export"]["dpi"]))]}
+

@@ -1,5 +1,16 @@
 # 变更记录
 
+## v0.9.0 — 2026-12-19（交叉复核增强轮）
+
+- SKILL.md 压缩至 ≤7500 B，详情迁移 references/USAGE；保留合法 frontmatter。
+- `pipeline/common.py`：新增结构化边界错误 `E_EMPTY_TABLE`、`E_ENCODING`、`E_PERMISSION_DENIED`、`E_SQLITE_CONNECTION`；支持只读 SQLite 首表并拒绝损坏/无表库；CSV 依次尝试 utf-8-sig/utf-8/gb18030，二进制/控制字节不再被 latin-1 掩盖。
+- `pipeline/s1_import.py`：显式 overrides 指定但表中缺失的列以 `E_FIELD_MISSING` 拒绝并列出已见列。
+- `pipeline/s2_clean.py`：新增近似重复对检测（仅标记不删除）写入 `near_duplicates`/`flags`；保留重复主键结构化拒绝与常量列保护。
+- `pipeline/s3_stats.py`：适用检验新增确定性 percentile bootstrap `effect_ci`（method/seed/resamples/sample_n/level/lower/upper），不适用写 `not_applicable` 与 `limits`；强制参数检验合并标准差为 0 抛 `E_DIVISION_BY_ZERO`；输出单位差异与近似重复 `flags`。
+- `pipeline/s4_figure.py` + `rules/stats.yaml#figure`：按结构选 `bar_error`/`time_series`/`scatter`/`correlation_heatmap`，`figure_spec.json` 记录 `chart_selection` 规则、理由与跳过轨迹；`pipeline/viz.py` 新增三类渲染分支，>8 series 显式 partial。
+- `pipeline.py`：传播 partial 阶段状态并汇总 `limits`；`pipeline/checkpoints.py`：适配多图型，新增 `effect_ci_and_flags` 与 `checkpoint_numbers_consistent` 独立核对，支持部分/完整 `--resume` 账本核验。
+- `gain_report.json`：显式标记 `comparison_kind=non-agent`，真实双臂缺失时使用增益记 0/N/A。
+
 ## 0.2.9 — 2026-12-18
 
 v0.8.9：最终复核边界缺陷修复；50 个文件。

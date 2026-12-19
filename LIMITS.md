@@ -8,7 +8,7 @@
 2. 正态性只测 Shapiro-Wilk，方差齐性只测 Levene（`center="median"`）。样本量小于 `min_n` 的水平直接记为"非正态"，这是保守假设，不是检验结论，报告里写"样本不足"而不是"不服从正态"。
 3. 每组小于 3 或总计小于 6 时不报 p 值，检验名记为 `insufficient`。这时报告只给描述统计与图，图上也不标显著性字母——没有检验就不该有字母。
 4. 事后比较按 BH 校正，`max_comparisons` 为 20；超过 20 对时不做事后比较，只在 `stats.json` 标 `skipped`，不会硬算一堆 p 值。
-5. 效应量固定 cohens_d / rank_biserial / eta_squared / epsilon_squared 四种，不给置信区间（`effect_ci` 恒为 null）。需要效应量区间请另算。
+5. 效应量固定 cohens_d / rank_biserial / eta_squared / epsilon_squared 四种；v0.9.0 起适用检验输出 `effect_ci`（固定 seed 的 percentile bootstrap：记录方法、随机种子、重抽样次数与样本数），样本不足或无检验时写 `status=not_applicable` 与 `limits`。
 
 ## 清洗
 
@@ -19,7 +19,7 @@
 
 ## 图
 
-10. 只出一种图型 `bar_error`（分组柱 + 误差线 + 显著性字母），不成组出图、不分面、不画散点叠加。复杂图型请用 `research-figure-render`。
+10. 图型由 `rules/stats.yaml#figure.chart_selection` 在 `bar_error`、`time_series`、`scatter`、`correlation_heatmap` 间确定性选型并写依据；超过 8 条时间序列显式 `partial`+limits，不画分面/多子图。更复杂排版请用 `research-figure-render`。
 11. 全图统一汇总口径：所有组都是正态时用均值±SD，只要有一组非正态就整图改用中位数与四分位距。代价是非正态组少时，正态组也拿不到均值柱——换来的是柱间可比。
 12. 显著性字母由"不显著"关系的最大团生成，两组共享任一字母即不显著。组数超过 8 时字母可能超过单字母范围（会变成 `aa`、`ab` 这类），此时建议减少分组。
 13. 图不接受手工指定的 y 轴范围：上限固定为最高误差线 ×1.18，下限固定 0。需要非零基线请改 `s4_figure.build_spec` 并在报告里说明理由。

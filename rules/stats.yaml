@@ -66,6 +66,7 @@ min_total_n: 6
 determinism:
   float_digits: 6
   seed: 20261214
+  bootstrap_resamples: 1000
 
 # Tests a caller may pin through case.json#overrides.test. The effect size is
 # carried along so a pinned test still reports one; the report states the pin.
@@ -81,3 +82,34 @@ figure_letters:
   strategy: approximate        # approximate | refuse | pairwise
   approximate_note: "字母为近似解：存在非传递的三对比较，共享字母不保证两两都不显著"
   refuse_note: "存在非传递比较，无法给出一致的字母标注，已改为逐对标注"
+figure:
+  chart_selection:
+    - id: correlation_heatmap
+      when: n_numeric >= 3
+      chart: correlation_heatmap
+      reason: "three or more numeric measures: pairwise Pearson correlation matrix"
+    - id: scatter_xy
+      when: n_numeric == 2
+      chart: scatter
+      reason: "two numeric measures: scatter of first two numeric columns"
+    - id: time_series
+      when: has_time == true
+      chart: time_series
+      reason: "time column present: line chart ordered by time"
+    - id: bar_error
+      when: has_group == true
+      chart: bar_error
+      reason: "grouped outcome: bar with dispersion whisker and letters"
+    - id: histogram
+      when: n_numeric >= 1
+      chart: histogram
+      reason: "single numeric measure: distribution histogram"
+  profiles:
+    single_column:
+      width_mm: 89
+      height_mm: 62
+      dpi: 300
+    double_column:
+      width_mm: 183
+      height_mm: 90
+      dpi: 300

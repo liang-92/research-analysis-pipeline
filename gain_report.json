@@ -291,5 +291,9 @@
     "time_ratio": 12.48,
     "note": "耗时来自同机同一三份 case 的实测 wall clock；人工步骤为流程中实际需要人工核对/返修的动作数，Skill 的自动五段不计入人工步骤；不把包内对照当作平台评分"
   },
-  "note": "baseline is an independent pandas/scipy/matplotlib path; metrics are measured from its own output files"
+  "note": "脚本基线（baseline_compare）对照，不是真实双 Agent 臂；没有真实双臂原始产出/日志/耗时，使用增益按 0/N/A 记录，不声称使用增益已验证。",
+  "comparison_kind": "non-agent",
+  "agent_gain_verified": false,
+  "usage_gain": 0,
+  "usage_gain_status": "N/A_missing_real_dual_agent_arms"
 }

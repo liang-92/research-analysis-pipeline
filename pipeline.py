@@ -137,9 +137,21 @@ def _assertions(stage: str, work: Path) -> list[dict]:
         checks.append(_assertion("F1", (spec.get("provenance") or {}).get("descriptive_rows") == len(
             stats_doc.get("descriptive") or []), len(stats_doc.get("descriptive") or []),
             (spec.get("provenance") or {}).get("descriptive_rows"), "figure spec rows vs stats rows"))
-        spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
-        stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
-        checks.append(_assertion("F2", spec_n == stats_n, stats_n, spec_n, "figure n sum vs stats n sum"))
+        chart = spec.get("chart")
+        if chart in ("bar_error", "bar"):
+            spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
+            stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
+            f2_ok, f2_detail = spec_n == stats_n, "figure n sum vs stats n sum"
+        elif chart == "time_series":
+            spec_n = sum(int(item.get("n") or 0) for item in spec.get("values") or [])
+            stats_n = sum(int(row.get("n") or 0) for row in stats_doc.get("descriptive") or [])
+            f2_ok, f2_detail = spec_n <= stats_n and spec_n > 0, "time-series grouped n vs stats n sum"
+        else:
+            selection = spec.get("chart_selection") or {}
+            spec_n = len(spec.get("values") or [])
+            stats_n = len(stats_doc.get("descriptive") or [])
+            f2_ok, f2_detail = bool(selection.get("rule")) and spec_n > 0, "non-bar chart has selection basis and values"
+        checks.append(_assertion("F2", f2_ok, stats_n, spec_n, f2_detail))
         primary = meta.get("primary_figure")
         checks.append(_assertion("F3", bool(primary) and Path(primary).exists(), "existing raster", primary,
                                  "figure_report.primary_figure"))
@@ -192,9 +204,14 @@ def _inputs(stage: str, work: Path, tables: list[Path]) -> list[dict]:
     return [{"path": str(path)} for path in paths if Path(path).exists()]
 
 
-def _step_status(stage: str, work: Path) -> str:
-    # Unit mismatches and assertion warnings are recorded as anomalies, not degraded
-    # steps: a completed stage with all outputs on disk stays ok (first-round baseline).
+def _step_status(stage: str, work: Path, stage_result: dict | None = None) -> str:
+    # Propagate explicit partial outcomes (e.g. figure limits, high drop fraction)
+    # instead of silently turning every completed stage into ok.
+    if isinstance(stage_result, dict):
+        if stage_result.get("status") in ("ok", "partial", "degraded"):
+            return stage_result["status"]
+        if stage_result.get("ok") is False:
+            return "partial"
     return "ok"
 
 
@@ -207,7 +224,7 @@ def _execute_step(recorder: StepRecorder, step_id: str, stage: str, case: dict, 
         attempt_started = time.time()
         try:
             _fault(stage, attempt)
-            run_stage(stage, case, tables, work, profile)
+            stage_result = run_stage(stage, case, tables, work, profile)
             assertions = _assertions(stage, work)
             last_assertions = assertions
             bad = [item for item in assertions if not item["ok"]]
@@ -215,7 +232,7 @@ def _execute_step(recorder: StepRecorder, step_id: str, stage: str, case: dict, 
                              "seconds": round(time.time() - attempt_started, 3),
                              "assertions_failed": [item["id"] for item in bad],
                              "error": None})
-            status = _step_status(stage, work)
+            status = _step_status(stage, work, stage_result)
             warning = ("assertion mismatch recorded as anomaly; downstream continued: " + "; ".join(
                 f"{item['id']} expected {item['expected']} got {item['actual']}" for item in bad)
                 if bad else None)
@@ -399,7 +416,7 @@ def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_do
     The platform reads result.json to score the run; a run that dies without
     writing it scores zero no matter how good the failure handling was.
     """
-    completed = [name for name, state in statuses.items() if state in ("ok", "skipped_done", "degraded")]
+    completed = [name for name, state in statuses.items() if state in ("ok", "skipped_done", "degraded", "partial")]
     skipped = [name for name, state in statuses.items() if state.startswith("skipped")]
     failed = [name for name, state in statuses.items() if state == "failed"]
     wall = round(time.time() - started, 2)
@@ -412,6 +429,8 @@ def _result_document(case_id: str, statuses: dict, failures: dict, checkpoint_do
         status = "failed"
     else:
         status = "partial"
+    if error and not failures:
+        failures = {str(error.get("stage") or failed_stage or "stage"): error}
     return {
         "case_id": case_id,
         "status": status,
@@ -744,7 +763,7 @@ def main(argv=None) -> int:
                       "ended_at": StepRecorder.now(), "seconds": 0})
 
     checkpoint_doc = {"verdict": "not_run", "checks": [], "failed": []}
-    if all(statuses.get(s) in ("ok", "skipped_done", "degraded") for s in STAGES if s in plan) \
+    if all(statuses.get(s) in ("ok", "skipped_done", "degraded", "partial") for s in STAGES if s in plan) \
             and Path(work / "manifest.json").exists():
         try:
             checkpoint_doc = cp.run(work)
@@ -771,6 +790,22 @@ def main(argv=None) -> int:
     result["uncertainty"] = _uncertainty_records(work, result["status"], checkpoint_doc)
     result["anomalies"] = _anomaly_records(work, recorder)
     result["artifacts_present"] = sorted(name for name, path in artifacts.items() if Path(path).exists())
+    limits = []
+    unit = _unit_check(work)
+    if unit.get("ok", True) is False:
+        limits.append({"code": "unit_differences_recorded_no_conversion",
+                       "detail": unit.get("mismatches", [])})
+    stats_saved = read_json(work / "stats.json") if (work / "stats.json").exists() else {}
+    limits.extend(stats_saved.get("limits") or [])
+    clean_saved = read_json(work / "clean_report.json") if (work / "clean_report.json").exists() else {}
+    near = clean_saved.get("near_duplicates") or {}
+    if near.get("flagged_pairs"):
+        limits.append({"code": "approximate_duplicates_flagged",
+                       "count": near.get("flagged_pairs"),
+                       "detail": "near-duplicate pairs flagged only, never deleted"})
+    fig_saved = read_json(work / "figure_report.json") if (work / "figure_report.json").exists() else {}
+    limits.extend(fig_saved.get("limits") or [])
+    result["limits"] = limits
     if result["status"] == "failed" and failed_stage:
         result["recover"] = [
             f"读 result.json#error.code={error['code']}，按 references/agent-contract.md 对应分支决定重试方式",

@@ -20,7 +20,8 @@ from scipy import stats as sps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from common import Stage, load_rules, natural_sort, read_json, update_manifest, write_json  # noqa: E402
+from common import (DivisionByZeroError, Stage, load_rules, natural_sort, read_json,
+                    update_manifest, write_json)  # noqa: E402
 
 
 def _cond_ok(expected, actual) -> bool:
@@ -162,15 +163,18 @@ def run_test(df: pd.DataFrame, outcome: str, group: str | None, choice: dict, cf
 
     if test == "none":
         result["note"] = choice.get("report", "no between-group test")
+        result["effect_ci"] = {"status": "not_applicable", "reason": "no statistical test selected"}
         return result
     if test == "insufficient":
         result.update(name="insufficient",
                       note=choice.get("report", "the inferential test was blocked; descriptive statistics only"),
-                      effect=None, effect_name=None)
+                      effect=None, effect_name=None,
+                      effect_ci={"status": "not_applicable", "reason": "insufficient sample"})
         return result
     if any(g.size < cfg["min_group_n"] for g in groups) or sum(g.size for g in groups) < cfg["min_total_n"]:
         result.update(name="insufficient", note="at least one group is below the minimum sample size; "
-                                               "no p-value is reported", effect=None, effect_name=None)
+                                               "no p-value is reported", effect=None, effect_name=None,
+                      effect_ci={"status": "not_applicable", "reason": "insufficient sample"})
         return result
 
     if test in ("student_t", "welch_t"):
@@ -186,7 +190,14 @@ def run_test(df: pd.DataFrame, outcome: str, group: str | None, choice: dict, cf
             dfree = (sd1 ** 2 / n1 + sd2 ** 2 / n2) ** 2 / (
                 (sd1 ** 2 / n1) ** 2 / (n1 - 1) + (sd2 ** 2 / n2) ** 2 / (n2 - 1))
             pooled = np.sqrt((sd1 ** 2 + sd2 ** 2) / 2)
-        d = (a.mean() - b.mean()) / pooled if pooled else 0.0
+        if not np.isfinite(pooled) or pooled == 0:
+            raise DivisionByZeroError(
+                "standardized effect denominator is zero: both groups have zero variance; "
+                "cannot compute Cohen's d safely",
+                outcome=outcome, test=test, groups=levels, stage="stats",
+                group_sd=[float(sd1), float(sd2)], action="rejected",
+            )
+        d = (a.mean() - b.mean()) / pooled
         result.update(stat=round(float(res.statistic), 6), p=_pfloat(res.pvalue),
                       df=round(float(dfree), 3), effect=round(float(d), 6),
                       effect_name="cohens_d", groups=[levels[0], levels[1]])
@@ -212,8 +223,81 @@ def run_test(df: pd.DataFrame, outcome: str, group: str | None, choice: dict, cf
             eps2 = (float(res.statistic) - k + 1) / (n - k) if n > k else 0.0
             result.update(stat=round(float(res.statistic), 6), p=_pfloat(res.pvalue),
                           df=k - 1, effect=round(float(eps2), 6), effect_name="epsilon_squared")
+    result["effect_ci"] = bootstrap_effect_ci(groups, test, result, cfg)
     return result
 
+
+def _effect_stat(groups: list[np.ndarray], test: str) -> float | None:
+    """Recompute the effect size on one bootstrap draw; None for degenerate draws."""
+    try:
+        if test in ("student_t", "welch_t"):
+            a, b = groups[0], groups[1]
+            if a.size < 2 or b.size < 2:
+                return None
+            sd1, sd2 = a.std(ddof=1), b.std(ddof=1)
+            if test == "student_t":
+                dfree = a.size + b.size - 2
+                pooled = np.sqrt(((a.size - 1) * sd1 ** 2 + (b.size - 1) * sd2 ** 2) / dfree)
+            else:
+                pooled = np.sqrt((sd1 ** 2 + sd2 ** 2) / 2)
+            if not np.isfinite(pooled) or pooled == 0:
+                return None
+            return float((a.mean() - b.mean()) / pooled)
+        if test == "mann_whitney_u":
+            a, b = groups[0], groups[1]
+            stat, _ = sps.mannwhitneyu(a, b, alternative="two-sided")
+            return float(1 - 2 * stat / (a.size * b.size))
+        if test == "one_way_anova":
+            grand = np.concatenate(groups).mean()
+            ss_between = sum(g.size * (g.mean() - grand) ** 2 for g in groups)
+            ss_total = sum(((g - grand) ** 2).sum() for g in groups)
+            return float(ss_between / ss_total) if ss_total else None
+        if test == "kruskal_wallis":
+            stat, _ = sps.kruskal(*groups)
+            k, n = len(groups), sum(g.size for g in groups)
+            return float((stat - k + 1) / (n - k)) if n > k else None
+    except Exception:  # noqa: BLE001 - degenerate draw omitted
+        return None
+    return None
+
+
+def bootstrap_effect_ci(groups: list[np.ndarray], test: str, result: dict, cfg: dict) -> dict:
+    """Deterministic percentile bootstrap CI for the reported effect size."""
+    seed = int((cfg.get("determinism") or {}).get("seed", 20261218))
+    resamples = int((cfg.get("determinism") or {}).get("bootstrap_resamples", 1000))
+    level = float((cfg.get("intervals") or {}).get("level", 0.95))
+    if result.get("effect") is None:
+        return {"status": "not_applicable", "reason": "no effect estimated",
+                "method": "bootstrap_percentile", "seed": seed,
+                "resamples": resamples, "sample_n": [int(g.size) for g in groups]}
+    if test not in ("student_t", "welch_t", "mann_whitney_u", "one_way_anova", "kruskal_wallis"):
+        return {"status": "not_applicable", "reason": f"no bootstrap defined for {test}",
+                "method": "not_applicable", "seed": seed, "resamples": resamples,
+                "sample_n": [int(g.size) for g in groups]}
+    rng = np.random.default_rng(seed)
+    draws = []
+    invalid = 0
+    for _ in range(resamples):
+        sample = [rng.choice(g, size=g.size, replace=True) for g in groups]
+        value = _effect_stat(sample, test)
+        if value is None or not np.isfinite(value):
+            invalid += 1
+            continue
+        draws.append(value)
+    if not draws:
+        return {"status": "not_applicable", "reason": "all bootstrap draws degenerate",
+                "method": "bootstrap_percentile", "seed": seed, "resamples": resamples,
+                "valid_resamples": 0, "sample_n": [int(g.size) for g in groups]}
+    lo_q = (1 - level) / 2 * 100
+    hi_q = (1 + level) / 2 * 100
+    lower, upper = np.percentile(draws, [lo_q, hi_q])
+    return {
+        "status": "ok", "method": "bootstrap_percentile", "statistic": result.get("effect_name"),
+        "seed": seed, "resamples": resamples, "valid_resamples": len(draws),
+        "invalid_resamples": invalid, "sample_n": [int(g.size) for g in groups],
+        "sample_total": int(sum(g.size for g in groups)),
+        "level": level, "lower": round(float(lower), 6), "upper": round(float(upper), 6),
+    }
 
 def posthoc(df: pd.DataFrame, outcome: str, group: str, levels: list[str], choice: dict, cfg: dict) -> list[dict]:
     kind = choice.get("posthoc")
@@ -261,6 +345,18 @@ def run(work: Path) -> dict:
     roles = field_map["roles"]
     outcome, group = roles["outcome"], roles.get("group")
     unit_check = field_map.get("unit_check") or {"ok": True, "checked": [], "mismatches": []}
+    clean_doc = read_json(work / "clean_report.json") if (work / "clean_report.json").exists() else {}
+    near_dup = clean_doc.get("near_duplicates") or {"flagged_pairs": 0, "examples": []}
+    flags = {
+        "unit_differences": {"present": not bool(unit_check.get("ok", True)),
+                             "count": len(unit_check.get("mismatches", [])),
+                             "items": unit_check.get("mismatches", []),
+                             "policy": "record_only_no_numeric_conversion"},
+        "approximate_duplicates": {"present": bool(near_dup.get("flagged_pairs")),
+                                   "count": int(near_dup.get("flagged_pairs") or 0),
+                                   "examples": near_dup.get("examples", []),
+                                   "policy": "flag_only_not_deleted"},
+    }
     stage.rows_in = int(len(df))
     if outcome not in df.columns:
         entry = stage.finish("failed", note=f"outcome column '{outcome}' missing from clean.csv")
@@ -321,6 +417,8 @@ def run(work: Path) -> dict:
     flagged = int(df["outlier_flag"].sum()) if "outlier_flag" in df.columns else 0
     if flagged:
         uncertainty.append(f"{flagged} 个观测被标记为异常值，仍保留在分析中")
+    if near_dup.get("flagged_pairs"):
+        uncertainty.append(f"检测到 {near_dup.get('flagged_pairs')} 对近似重复观测，仅标记未删除")
 
     stats_doc = {
         "case_id": field_map.get("case_id", "case"),
@@ -334,7 +432,12 @@ def run(work: Path) -> dict:
                         "variance": cfg["assumptions"]["variance"]},
         "rationale": rationale,
         "uncertainty": uncertainty,
+        "flags": flags,
+        "limits": ([] if test.get("effect_ci", {}).get("status") == "ok"
+                   else [{"code": "effect_ci_not_applicable", "detail": test.get("effect_ci")}]),
         "settings": {"alpha": cfg["assumptions"]["normality"]["alpha"],
+                     "bootstrap_seed": int((cfg.get("determinism") or {}).get("seed", 20261214)),
+                     "bootstrap_resamples": int((cfg.get("determinism") or {}).get("bootstrap_resamples", 1000)),
                      "correction": cfg["multiplicity"]["correction"],
                      "ci_level": cfg["intervals"]["level"],
                      "min_group_n": cfg["min_group_n"],

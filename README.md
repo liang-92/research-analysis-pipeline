@@ -1,6 +1,6 @@
 # research-analysis-pipeline
 
-版本：v0.8.9（代码 0.2.9，2026-12-18）；50 个文件，合计 383461 字节（374.5 KB）。
+版本：v0.9.0（代码 0.2.10，2026-12-19）；50 个文件。
 
 一份表格进，一份可核对的分析报告出。五段流水线把"读入归一 → 清洗记账 → 按规则选检验 → 出图 → 写报告并核对数字"固定下来，每一步都留下可复查的文件。
 
@@ -16,7 +16,7 @@ pipeline/common.py         编码回退读取、哈希、Stage、manifest
 pipeline/s1_import.py      读表、表头归一、类型推断、角色、join
 pipeline/s2_clean.py       按 cleaning.yaml 顺序清洗并记账
 pipeline/s3_stats.py       结构描述量 → 检验选择 → 效应量 → 事后比较
-pipeline/s4_figure.py      由图规格渲染 bar_error，字母用最大团生成
+pipeline/s4_figure.py      按结构选 bar_error/时间序列/散点/相关性热图并写选型依据
 pipeline/s5_report.py      模板填数 + 全文数字溯源
 pipeline/viz.py            主题、字号、三格式导出
 pipeline/checkpoints.py    七个检查点 + 独立 verification.json 核验（九项）
@@ -55,4 +55,4 @@ python pipeline.py --case selftest/cases/case_normal.json --out "%TEMP%/b-demo"
 - 续跑：`--resume` 后产物与首跑逐字节相同。
 - 单位标准化与断言异常：`expected_units` 先统一大小写/微符号/空白/上标/`a/b` 写法；仍不一致或步骤断言不通过时写入 `result.json#anomalies` 与 `uncertainty`，阶段输出保留、下游继续，只有真正无法产出才失败；`work/steps.jsonl` 五步账本与断言 `ok=false` 原样保留。
 - 合规：文件数、单文件与总量、UTF-8、无二进制、SKILL.md 体积、Python 可编译，全过。文件数 50/50，合计 383461 字节（374.5 KB），已顶格，后续不再新增独立文件。
-- 基线对照：同一张十项自建检查表，裸基线 1/10 项通过、本包 10/10 项通过；人工返修 9 项 → 0 项；`gain_report.json#manual_workflow_comparison` 另列不加载 Skill 人工流程 6 action/案（18）vs Skill 人工核对 3 action/案（9）、耗时与人工步骤指标（包内自建检查表折算，不是平台评分，也不预测平台分数）。五维差距审计见 `RUBRIC.md`。
+- 基线对照为脚本基线（`gain_report.json#comparison_kind=non-agent`），不是真实双 Agent 臂；没有真实双臂时使用增益按 0/N/A 记录，不声称 Agent 使用增益已验证。五维差距审计见 `RUBRIC.md`。

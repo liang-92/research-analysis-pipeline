@@ -13,10 +13,12 @@ import argparse
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import viz  # noqa: E402
-from common import Stage, load_rules, read_json, update_manifest, write_json  # noqa: E402
+from common import Stage, load_rules, natural_sort, read_json, update_manifest, write_json  # noqa: E402
 
 
 def _maximal_cliques(levels: list[str], adjacency: dict) -> list[list[str]]:
@@ -103,9 +105,71 @@ def letters_from_posthoc(levels: list[str], posthoc: list[dict], control: str | 
             "non_transitive": triples, "note": note if triples else ""}
 
 
-def build_spec(stats_doc: dict, case: dict, profile: str) -> dict:
+def _select_chart(stats_doc: dict, clean_df, field_map: dict | None) -> dict:
+    rules = load_rules().get("stats", {}).get("figure", {})
+    columns = (field_map or {}).get("columns") or []
+    outcome = stats_doc.get("outcome_field")
+    group = stats_doc.get("group_field")
+    key = ((field_map or {}).get("roles") or {}).get("key")
+    time_cols = [c.get("key") for c in columns if c.get("type") == "time"]
+    technical = {"outlier_flag"}
+    numeric_cols = [c.get("key") for c in columns
+                    if c.get("type") == "numeric" and c.get("key") not in technical]
+    if clean_df is not None:
+        for col in clean_df.columns:
+            if col not in numeric_cols and col not in (group,) and col not in technical:
+                if pd.api.types.is_numeric_dtype(clean_df[col]) and col != key:
+                    numeric_cols.append(col)
+            if col not in time_cols and pd.api.types.is_datetime64_any_dtype(clean_df[col]):
+                time_cols.append(col)
+    numeric_cols = [c for c in dict.fromkeys(numeric_cols)
+                    if c in (clean_df.columns if clean_df is not None else numeric_cols)
+                    and c not in ({group, key} - {None})]
+    desc = {"n_rows": int(stats_doc.get("structure", {}).get("n_rows", 0)),
+            "n_numeric": len(numeric_cols), "n_numeric_columns": numeric_cols,
+            "has_time": bool(time_cols), "time_columns": time_cols,
+            "has_group": bool(group), "group": group, "outcome": outcome}
+    selection_rules = rules.get("chart_selection") or []
+    # Time series takes precedence once a temporal axis exists; correlation heatmap
+    # only when there is no temporal axis and at least three measures.
+    ordered = []
+    for rule in selection_rules:
+        if rule.get("id") == "correlation_heatmap" and desc["has_time"]:
+            ordered.append({**rule, "skipped": "time axis present"})
+            continue
+        if rule.get("id") == "time_series" and not desc["has_time"]:
+            ordered.append({**rule, "skipped": "no time column"})
+            continue
+        if rule.get("id") == "scatter_xy" and (desc["has_time"] or desc["n_numeric"] != 2):
+            ordered.append({**rule, "skipped": "time axis present" if desc["has_time"]
+                            else f"n_numeric={desc['n_numeric']}"})
+            continue
+        if rule.get("id") == "correlation_heatmap" and desc["n_numeric"] < 3:
+            ordered.append({**rule, "skipped": f"n_numeric={desc['n_numeric']}"})
+            continue
+        if rule.get("id") == "bar_error" and not desc["has_group"]:
+            ordered.append({**rule, "skipped": "no group column"})
+            continue
+        ordered.append(rule)
+        chart = rule["chart"]
+        if chart == "time_series" and desc["has_time"] and desc["outcome"] in (clean_df.columns if clean_df is not None else []):
+            pass
+        elif chart == "scatter" and desc["n_numeric"] < 2:
+            continue
+        elif chart == "correlation_heatmap" and desc["n_numeric"] < 3:
+            continue
+        elif chart == "bar_error" and not desc["has_group"]:
+            continue
+        return {"chart": chart, "rule": rule["id"], "reason": rule["reason"], "trace": ordered,
+                "descriptors": desc}
+    return {"chart": "bar_error", "rule": "bar_error_fallback",
+            "reason": "no richer structure matched; grouped summary bar retained",
+            "trace": ordered, "descriptors": desc}
+
+
+def _bar_spec(stats_doc: dict, profile: str, selection: dict) -> dict:
     rules = load_rules()
-    exp = dict(rules.get("figure", {}).get("profiles", {}).get(profile, {})) if rules.get("figure") else {}
+    exp = dict(rules.get("stats", {}).get("figure", {}).get("profiles", {}).get(profile, {}))
     exp.setdefault("width_mm", 89)
     exp.setdefault("height_mm", 62)
     exp.setdefault("dpi", 300)
@@ -115,8 +179,6 @@ def build_spec(stats_doc: dict, case: dict, profile: str) -> dict:
         raise ValueError("stats.json has no descriptive block")
     control = stats_doc["structure"]["levels"][0] if stats_doc["structure"]["levels"] else None
     tested = stats_doc.get("test", {}).get("name") not in (None, "insufficient", "none")
-    # No test means no letters: "a" on every bar would read as "no difference found",
-    # which is not what an untested case can claim.
     letter_cfg = rules.get("stats", {}).get("figure_letters", {}) or {}
     letter_block = (letters_from_posthoc(stats_doc["structure"]["levels"], stats_doc["posthoc"], control,
                                          strategy=letter_cfg.get("strategy", "approximate"),
@@ -124,9 +186,6 @@ def build_spec(stats_doc: dict, case: dict, profile: str) -> dict:
                     if tested else {"letters": {}, "approximate": False, "strategy": "none",
                                     "non_transitive": [], "note": "no test was performed; no letters"})
     letters = letter_block["letters"]
-    # One summary per figure: a bar of a median next to a bar of a mean cannot be
-    # compared by eye, so if any group fails normality the whole figure switches to
-    # median + IQR. The per-group mean/SD stays in the report table.
     error_mode = "iqr" if any(not row.get("normal", True) for row in desc) else "sd"
     values = []
     for row in desc:
@@ -140,17 +199,13 @@ def build_spec(stats_doc: dict, case: dict, profile: str) -> dict:
                        "error_mode": error_mode, "letter": letters.get(row["level"])})
     top = max(v["upper"] for v in values)
     y_max = round(top * 1.18, 6) if top > 0 else round(top + 1.0, 6)
-    spec = {
-        "spec_version": "1.0",
-        "case_id": stats_doc.get("case_id", "case"),
-        "chart": "bar_error",
+    return {
+        "spec_version": "1.1", "case_id": stats_doc.get("case_id", "case"),
+        "chart": "bar_error", "chart_selection": selection,
         "values": values,
         "axes": {"y": {"limits": [0.0, y_max], "scale": "linear", "zero_baseline": True}},
         "export": exp,
-        "labels": {
-            "x": stats_doc["group_field"] or "",
-            "y": stats_doc["outcome_field"],
-        },
+        "labels": {"x": stats_doc["group_field"] or "", "y": stats_doc["outcome_field"]},
         "annotations": {
             "error_bar": {"kind": error_mode,
                           "definition": "bar height = median, whisker spans q1 to q3"
@@ -164,9 +219,134 @@ def build_spec(stats_doc: dict, case: dict, profile: str) -> dict:
                              "correction": stats_doc["settings"]["correction"],
                              "alpha": stats_doc["settings"]["alpha"]},
         },
-        "provenance": {"from": "stats.json", "descriptive_rows": len(desc)},
+        "provenance": {"from": "stats.json", "descriptive_rows": len(desc),
+                       "selection_rule": selection.get("rule")},
     }
+
+
+def _time_spec(stats_doc: dict, clean_df, field_map: dict, profile: str, selection: dict) -> dict:
+    rules = load_rules()
+    exp = dict(rules.get("stats", {}).get("figure", {}).get("profiles", {}).get(profile, {}))
+    exp.setdefault("width_mm", 89); exp.setdefault("height_mm", 62); exp.setdefault("dpi", 300)
+    exp["formats"] = ["pdf", "svg", "png"]
+    outcome = stats_doc.get("outcome_field")
+    group = stats_doc.get("group_field")
+    time_col = (selection.get("descriptors") or {}).get("time_columns", [None])[0]
+    limits = []
+    work = clean_df.copy()
+    if time_col and time_col in work.columns:
+        parsed = pd.to_datetime(work[time_col], errors="coerce")
+        work = work.loc[parsed.notna()].copy()
+        work["__time"] = parsed.loc[parsed.notna()]
+    elif group and group in work.columns:
+        work["__time"] = work[group].astype(str)
+        time_col, group = group, None
+    else:
+        work["__time"] = list(range(len(work)))
+        time_col = "index"
+    levels = natural_sort(work[group].dropna()) if group and group in work.columns else ["all"]
+    if len(levels) > 8:
+        limits.append({"code": "too_many_series", "detail": f"{len(levels)} series exceed 8; grouped to table-only limit"})
+    series = []
+    grouped = work.groupby(["__time"] + ([group] if group and group in work.columns else []), dropna=True)
+    for key, block in grouped:
+        if group and group in work.columns:
+            t, lvl = key
+        else:
+            t, lvl = key, "all"
+        vals = block[outcome].dropna().astype(float).to_numpy()
+        if vals.size == 0:
+            continue
+        series.append({"time": pd.Timestamp(t).strftime("%Y-%m-%d %H:%M:%S") if isinstance(t, pd.Timestamp)
+                       else str(t), "level": str(lvl), "mean": round(float(vals.mean()), 6),
+                       "n": int(vals.size), "sd": round(float(vals.std(ddof=1)), 6) if vals.size > 1 else 0.0})
+    series.sort(key=lambda r: (r["level"], r["time"]))
+    spec = {
+        "spec_version": "1.1", "case_id": stats_doc.get("case_id", "case"),
+        "chart": "time_series", "chart_selection": selection,
+        "values": series, "series_levels": [str(x) for x in levels],
+        "labels": {"x": str(time_col or "time"), "y": str(outcome)},
+        "axes": {"x": {"scale": "time", "field": str(time_col)},
+                 "y": {"scale": "linear", "zero_baseline": False}},
+        "export": exp, "annotations": {"error_bar": None, "significance": {"tested": False}},
+        "limits": limits,
+        "provenance": {"from": "clean.csv aggregated to time x group means",
+                       "descriptive_rows": len(stats_doc.get("descriptive") or []),
+                       "selection_rule": selection.get("rule")},
+    }
+    if limits:
+        spec["partial"] = True
     return spec
+
+
+def _scatter_spec(stats_doc: dict, clean_df, field_map: dict, profile: str, selection: dict) -> dict:
+    rules = load_rules()
+    exp = dict(rules.get("stats", {}).get("figure", {}).get("profiles", {}).get(profile, {}))
+    exp.setdefault("width_mm", 89); exp.setdefault("height_mm", 62); exp.setdefault("dpi", 300)
+    exp["formats"] = ["pdf", "svg", "png"]
+    nums = [c for c in (selection.get("descriptors") or {}).get("n_numeric_columns", [])
+            if c in clean_df.columns]
+    if stats_doc.get("outcome_field") in nums and nums[0] != stats_doc["outcome_field"]:
+        nums = [nums[0], stats_doc["outcome_field"]] + [c for c in nums if c not in (nums[0], stats_doc["outcome_field"])]
+    x_col, y_col = nums[0], nums[1]
+    points = []
+    for _, row in clean_df.iterrows():
+        try:
+            xv, yv = float(row[x_col]), float(row[y_col])
+        except (TypeError, ValueError):
+            continue
+        if pd.isna(xv) or pd.isna(yv):
+            continue
+        points.append({"x": round(xv, 6), "y": round(yv, 6)})
+    if not points:
+        raise ValueError("scatter selection produced no numeric pairs")
+    return {
+        "spec_version": "1.1", "case_id": stats_doc.get("case_id", "case"),
+        "chart": "scatter", "chart_selection": selection,
+        "values": points, "x_field": x_col, "y_field": y_col,
+        "labels": {"x": x_col, "y": y_col},
+        "axes": {"x": {"scale": "linear", "field": x_col},
+                 "y": {"scale": "linear", "field": y_col}},
+        "export": exp, "annotations": {"error_bar": None, "significance": {"tested": False}},
+        "provenance": {"from": "clean.csv numeric pairs",
+                       "descriptive_rows": len(stats_doc.get("descriptive") or []),
+                       "selection_rule": selection.get("rule")},
+    }
+
+
+def _heatmap_spec(stats_doc: dict, clean_df, profile: str, selection: dict) -> dict:
+    rules = load_rules()
+    exp = dict(rules.get("stats", {}).get("figure", {}).get("profiles", {}).get(profile, {}))
+    exp.setdefault("width_mm", 120); exp.setdefault("height_mm", 100); exp.setdefault("dpi", 300)
+    exp["formats"] = ["pdf", "svg", "png"]
+    nums = [c for c in (selection.get("descriptors") or {}).get("n_numeric_columns", [])
+            if c in clean_df.columns]
+    corr = clean_df[nums].apply(pd.to_numeric, errors="coerce").corr(method="pearson")
+    matrix = [[round(float(corr.iloc[i, j]), 6) if pd.notna(corr.iloc[i, j]) else None
+               for j in range(len(nums))] for i in range(len(nums))]
+    return {
+        "spec_version": "1.1", "case_id": stats_doc.get("case_id", "case"),
+        "chart": "correlation_heatmap", "chart_selection": selection,
+        "values": {"fields": nums, "matrix": matrix},
+        "labels": {"x": "numeric measures", "y": "numeric measures"},
+        "axes": {"x": {"scale": "nominal", "fields": nums}, "y": {"scale": "nominal", "fields": nums}},
+        "export": exp, "annotations": {"error_bar": None, "significance": {"tested": False}},
+        "provenance": {"from": "clean.csv Pearson correlation",
+                       "descriptive_rows": len(stats_doc.get("descriptive") or []),
+                       "selection_rule": selection.get("rule")},
+    }
+
+
+def build_spec(stats_doc: dict, case: dict, profile: str, clean_df=None, field_map: dict | None = None) -> dict:
+    selection = _select_chart(stats_doc, clean_df, field_map)
+    chart = selection["chart"]
+    if clean_df is not None and chart == "time_series":
+        return _time_spec(stats_doc, clean_df, field_map or {}, profile, selection)
+    if clean_df is not None and chart == "scatter":
+        return _scatter_spec(stats_doc, clean_df, field_map or {}, profile, selection)
+    if clean_df is not None and chart == "correlation_heatmap":
+        return _heatmap_spec(stats_doc, clean_df, profile, selection)
+    return _bar_spec(stats_doc, profile, selection)
 
 
 def run(work: Path, case: dict | None = None, profile: str = "single_column") -> dict:
@@ -176,22 +356,30 @@ def run(work: Path, case: dict | None = None, profile: str = "single_column") ->
     src = work / "stats.json"
     stage.add_input(src)
     stats_doc = read_json(src)
-    spec = build_spec(stats_doc, case, profile)
+    field_map = read_json(work / "field_map.json") if (work / "field_map.json").exists() else {}
+    clean_df = pd.read_csv(work / "clean.csv") if (work / "clean.csv").exists() else None
+    spec = build_spec(stats_doc, case, profile, clean_df=clean_df, field_map=field_map)
     spec_path = work / "figure_spec.json"
     write_json(spec_path, spec)
     stage.add_output(spec_path)
     figdir = work / "figures"
-    output = viz.render_bar(spec, figdir)
+    output = viz.render_figure(spec, figdir)
     for item in output["files"]:
         stage.add_output(Path(item["path"]))
-    meta = {"ok": True, "spec": str(spec_path), "figure": output,
+    limits = list(spec.get("limits") or [])
+    if output.get("errors"):
+        limits.append({"code": "export_failed", "details": output["errors"]})
+    status = "partial" if limits or spec.get("partial") else "ok"
+    meta = {"ok": status == "ok", "status": status, "spec": str(spec_path), "figure": output,
+            "chart": spec["chart"], "selection": spec.get("chart_selection"),
+            "limits": limits,
             "primary_figure": next((f["path"] for f in output["files"] if f["format"] == "png"), None)}
     write_json(work / "figure_report.json", meta)
     stage.add_output(work / "figure_report.json")
-    update_manifest(work, stage.finish("ok", rows_out=len(spec["values"])))
-    print(f"[figure] {len(spec['values'])} bars, {output['dpi']} dpi, {len(output['files'])} formats")
+    update_manifest(work, stage.finish(status, rows_out=len(spec.get("values") or [])))
+    print(f"[figure] {spec['chart']} ({spec.get('chart_selection', {}).get('rule')}), "
+          f"{output['dpi']} dpi, {len(output['files'])} formats")
     return meta
-
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="stage 4: figure")

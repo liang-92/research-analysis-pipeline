@@ -1,11 +1,11 @@
 {
   "verdict": "pass",
   "files": 50,
-  "total_bytes": 383461,
-  "total_kb": 374.5,
+  "total_bytes": 422266,
+  "total_kb": 412.4,
   "largest": {
     "path": "pipeline.py",
-    "bytes": 42588,
+    "bytes": 44692,
     "suffix": ".py"
   },
   "p0": [],
@@ -13,7 +13,7 @@
   "inventory": [
     {
       "path": "CHANGELOG.md",
-      "bytes": 21311,
+      "bytes": 22960,
       "suffix": ".md"
     },
     {
@@ -23,27 +23,27 @@
     },
     {
       "path": "LIMITS.md",
-      "bytes": 3474,
+      "bytes": 3708,
       "suffix": ".md"
     },
     {
       "path": "README.md",
-      "bytes": 4587,
+      "bytes": 4385,
       "suffix": ".md"
     },
     {
       "path": "RUBRIC.md",
-      "bytes": 10617,
+      "bytes": 10748,
       "suffix": ".md"
     },
     {
       "path": "SKILL.md",
-      "bytes": 8184,
+      "bytes": 5758,
       "suffix": ".md"
     },
     {
       "path": "SUBMISSION.md",
-      "bytes": 6931,
+      "bytes": 7012,
       "suffix": ".md"
     },
     {
@@ -53,7 +53,7 @@
     },
     {
       "path": "compliance.json",
-      "bytes": 5033,
+      "bytes": 5035,
       "suffix": ".json"
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "path": "gain_report.json",
-      "bytes": 8444,
+      "bytes": 8374,
       "suffix": ".json"
     },
     {
@@ -88,12 +88,12 @@
     },
     {
       "path": "pipeline/checkpoints.py",
-      "bytes": 23706,
+      "bytes": 32220,
       "suffix": ".py"
     },
     {
       "path": "pipeline/common.py",
-      "bytes": 9430,
+      "bytes": 13972,
       "suffix": ".py"
     },
     {
@@ -108,22 +108,22 @@
     },
     {
       "path": "pipeline/s1_import.py",
-      "bytes": 19808,
+      "bytes": 21047,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s2_clean.py",
-      "bytes": 10982,
+      "bytes": 12791,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s3_stats.py",
-      "bytes": 17697,
+      "bytes": 23241,
       "suffix": ".py"
     },
     {
       "path": "pipeline/s4_figure.py",
-      "bytes": 9758,
+      "bytes": 20293,
       "suffix": ".py"
     },
     {
@@ -133,12 +133,12 @@
     },
     {
       "path": "pipeline/viz.py",
-      "bytes": 3812,
+      "bytes": 7928,
       "suffix": ".py"
     },
     {
       "path": "pipeline.py",
-      "bytes": 42588,
+      "bytes": 44692,
       "suffix": ".py"
     },
     {
@@ -198,7 +198,7 @@
     },
     {
       "path": "rules/stats.yaml",
-      "bytes": 2299,
+      "bytes": 3251,
       "suffix": ".yaml"
     },
     {
@@ -258,7 +258,7 @@
     },
     {
       "path": "selftest/selftest_report.json",
-      "bytes": 37463,
+      "bytes": 37514,
       "suffix": ".json"
     }
   ]

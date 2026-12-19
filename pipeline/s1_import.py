@@ -321,6 +321,7 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
     # so a disagreement between the model and the rules stays visible.
     overrides = (case or {}).get("overrides") or {}
     applied = []
+    missing_overrides = []
     for role_name in ("outcome", "group"):
         wanted = overrides.get(role_name)
         if not wanted:
@@ -328,6 +329,8 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
         resolved = _resolve_column(merged, wanted)
         if resolved is None:
             stage.notes.append(f"override for {role_name} ignored: column {wanted!r} not present")
+            missing_overrides.append({"role": role_name, "requested": wanted,
+                                      "columns_seen": [c["key"] for c in role_table]})
             continue
         roles[role_name] = resolved
         applied.append({"role": role_name, "column": resolved, "declared_as": wanted,
@@ -346,6 +349,20 @@ def run(case: dict, tables: list[Path], work: Path) -> dict:
             "inferential test continues under record_and_continue")
     if applied:
         stage.notes.append(f"overrides applied: {applied}")
+
+    if missing_overrides:
+        stage.finish("failed", rows_out=0, note=f"declared override column(s) missing: {missing_overrides}")
+        update_manifest(work, stage.finish("failed", rows_out=0,
+                                          note=f"declared override column(s) missing: {missing_overrides}"))
+        write_json(work / "import_report.json", {"ok": False, "error": "missing_override_column",
+                                                 "missing": missing_overrides,
+                                                 "columns": [c["key"] for c in role_table],
+                                                 "unit_check": unit_check})
+        raise FieldMissingError(
+            f"declared column(s) missing from table: {[m['requested'] for m in missing_overrides]}; "
+            f"columns seen: {[c['key'] for c in role_table]}",
+            missing=[m["requested"] for m in missing_overrides], missing_overrides=missing_overrides,
+            columns_seen=[c["key"] for c in role_table], stage="import", action="rejected")
 
     required_missing = [r for r in schema["required_roles"] if r not in roles]
     if required_missing:
